@@ -23,6 +23,11 @@ non-negotiable. A change to the grammar touches four places together: the models
 and the grammar doc (`docs/research/04-configuration-grammar.md`). The samples must
 keep validating.
 
+## Git workflow
+
+- Never auto-commit or auto-stage — stage specific files only.
+- Always load the `write-git-commit` skill before committing — it drafts the message, shows it, and waits for approval.
+
 ## House conventions
 
 - **src layout.** The package lives in `src/n8n_on_aws/`.
