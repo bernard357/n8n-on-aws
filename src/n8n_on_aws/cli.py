@@ -569,19 +569,6 @@ def cmd_init(args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
-def cmd_schema(args: argparse.Namespace, out: TextIO) -> int:
-    schema = Deployment.model_json_schema(by_alias=True)
-    schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-    schema["title"] = "n8n-on-aws configuration (v1)"
-    text = json.dumps(schema, indent=2) + "\n"
-    if args.output:
-        Path(args.output).write_text(text, encoding="utf-8")
-        print(f"wrote {args.output}", file=out)
-    else:
-        out.write(text)
-    return EXIT_OK
-
-
 def cmd_overview(args: argparse.Namespace, out: TextIO) -> int:
     """One dashboard across the deployments of a region, found by their stack tag."""
     from . import overview
@@ -632,6 +619,19 @@ def _default_region(runner: Runner | None) -> str | None:
     from .wizard.lookups import Lookups
 
     return Lookups(runner=runner).default_region()
+
+
+def cmd_schema(args: argparse.Namespace, out: TextIO) -> int:
+    schema = Deployment.model_json_schema(by_alias=True)
+    schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    schema["title"] = "n8n-on-aws configuration (v1)"
+    text = json.dumps(schema, indent=2) + "\n"
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"wrote {args.output}", file=out)
+    else:
+        out.write(text)
+    return EXIT_OK
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -707,6 +707,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     p.set_defaults(func=cmd_cleanup)
 
+    p = sub.add_parser(
+        "overview", help="one dashboard across the deployments of a region"
+    )
+    p.add_argument("--region", help="region to look at (default: the AWS CLI one)")
+    p.add_argument("--deploy", action="store_true", help="write the dashboard")
+    p.add_argument("--delete", action="store_true", help="delete the dashboard")
+    p.add_argument("--format", choices=["text", "json"], default="text")
+    p.set_defaults(func=cmd_overview)
     p = sub.add_parser("schema", help="print the JSON Schema of the file")
     p.add_argument("-o", "--output", help="write to this file")
     p.set_defaults(func=cmd_schema)
@@ -720,14 +728,6 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     code: int = args.func(args, out or sys.stdout)
     return code
 
-    p = sub.add_parser(
-        "overview", help="one dashboard across the deployments of a region"
-    )
-    p.add_argument("--region", help="region to look at (default: the AWS CLI one)")
-    p.add_argument("--deploy", action="store_true", help="write the dashboard")
-    p.add_argument("--delete", action="store_true", help="delete the dashboard")
-    p.add_argument("--format", choices=["text", "json"], default="text")
-    p.set_defaults(func=cmd_overview)
 
 if __name__ == "__main__":  # pragma: no cover
     sys.exit(main())
