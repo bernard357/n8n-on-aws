@@ -1,6 +1,13 @@
 # Changes
 
 ## Unreleased
+- EKS smoke test of `eks-new-cluster` on a real account (#11): deployed, a workflow ran on a
+  worker, KEDA scaled workers 1 → 3 → 1 on ElastiCache Serverless, then destroyed with nothing
+  left but the retained secret. Fixes found by the test:
+  - the OCI chart repository is passed whole to the kubectl handler
+  - the synchronized secret holds the host, port and protocol that chart 1.21 reads from it
+  - the namespace is deleted before KEDA and External Secrets, so their finalizers can run
+  - Auto Mode puts all the Ingresses of the release on one ALB, through `IngressClassParams`
 - Bigger default tasks, to avoid out-of-memory kills (#6): n8n 2.37.1 and its runner were killed
   (exit 137, restart loop) in the `nano` size of 0.25 vCPU / 0.5 GiB. `nano` now gets 0.5 vCPU / 1 GiB,
   `small` and the `main` and `webhook` defaults 0.5 vCPU / 2 GiB, which adds about $0.70 a month to

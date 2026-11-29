@@ -39,6 +39,7 @@ from .helm_values import (
     SECRET_NAME,
     SERVICE_ACCOUNT,
     chart_values,
+    core_literals,
     secret_data,
 )
 from .network import NetworkStack
@@ -483,6 +484,11 @@ class EksStack(cdk.Stack):
             )
             keda.node.add_dependency(*self.prerequisites)
             self.keda = keda
+        # Deleted before KEDA and External Secrets, whose finalizers the namespace
+        # waits for: the first rollback hung on a ScaledObject whose operator was gone.
+        for add_on in (self.external_secrets, self.keda):
+            if add_on is not None:
+                self.namespace_manifest.node.add_dependency(add_on)
         if self.auto_mode:
             self.ingress_class = cluster.add_manifest(
                 "IngressClass",
@@ -493,7 +499,10 @@ class EksStack(cdk.Stack):
                     "spec": {
                         "scheme": "internet-facing"
                         if self.d.ingress.public
-                        else "internal"
+                        else "internal",
+                        # Auto Mode ignores the group.name annotation: without this,
+                        # each Ingress of the release gets an ALB of its own.
+                        "group": {"name": RELEASE},
                     },
                 },
                 {
@@ -582,7 +591,16 @@ class EksStack(cdk.Stack):
                 "spec": {
                     "refreshInterval": "1h",
                     "secretStoreRef": store,
-                    "target": {"name": SECRET_NAME},
+                    "target": {
+                        "name": SECRET_NAME,
+                        # The chart reads its host, port and protocol from this
+                        # secret too, so they are added to the synchronized keys.
+                        "template": {
+                            "engineVersion": "v2",
+                            "mergePolicy": "Merge",
+                            "data": core_literals(self.plan),
+                        },
+                    },
                     "data": data,
                 },
             }
@@ -645,13 +663,12 @@ class EksStack(cdk.Stack):
         if self.external_secrets is not None:
             manifests.node.add_dependency(self.external_secrets)
         spec = self.eks.chart
-        repository, name = spec.repository, "n8n"
-        if repository.startswith("oci://"):
-            repository, _, name = repository.rpartition("/")
+        # The kubectl handler takes an OCI repository as the whole chart reference
+        # and ignores the chart name; a deployment found this out (403 on the parent).
         release = cluster.add_helm_chart(
             "N8n",
-            chart=name,
-            repository=repository,
+            chart="n8n",
+            repository=spec.repository,
             version=spec.version,
             release=RELEASE,
             namespace=self.namespace,

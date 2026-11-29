@@ -15,7 +15,7 @@ import yaml
 from aws_cdk.assertions import Match, Template
 
 from n8n_on_aws.cdk import build_app, synthesis_findings
-from n8n_on_aws.cdk.helm_values import chart_values
+from n8n_on_aws.cdk.helm_values import SECRET_NAME, chart_values, secret_keys
 from n8n_on_aws.config import load, resolve
 from n8n_on_aws.plan import build_plan
 
@@ -258,6 +258,26 @@ def test_rds_trust_bundle_comes_before_n8n_starts() -> None:
     assert values["extraVolumeMounts"][0]["mountPath"] == "/etc/ssl/rds"
 
 
+def _secret_key_refs(docs: Any) -> set[str]:
+    """Keys that the rendered pods read from the synchronized secret."""
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            ref = node.get("secretKeyRef")
+            if isinstance(ref, dict) and ref.get("name") == SECRET_NAME:
+                found.add(ref["key"])
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    for doc in docs:
+        walk(doc)
+    return found
+
+
 @pytest.mark.parametrize("name", ["eks-new-cluster", "eks-existing-cluster"])
 def test_values_render_with_the_official_chart(name: str, tmp_path: Path) -> None:
     """``helm template`` accepts the values; skipped without helm or network."""
@@ -307,6 +327,10 @@ def test_values_render_with_the_official_chart(name: str, tmp_path: Path) -> Non
     assert render.returncode == 0, render.stderr
     kinds = {doc["kind"] for doc in yaml.safe_load_all(render.stdout) if doc}
     assert {"Deployment", "Ingress", "ScaledObject"} <= kinds
+    # Every key a pod reads from the synchronized secret must be in it: a missing
+    # one leaves the pod in CreateContainerConfigError, as the first deployment showed.
+    wanted = _secret_key_refs(yaml.safe_load_all(render.stdout))
+    assert wanted <= secret_keys(build_plan(d)), wanted - secret_keys(build_plan(d))
     for doc in yaml.safe_load_all(render.stdout):
         if doc and doc["kind"] == "Deployment":
             for container in doc["spec"]["template"]["spec"]["containers"]:
@@ -334,7 +358,9 @@ def test_new_cluster_uses_auto_mode_and_admits_the_admins() -> None:
         "AWS::EKS::AccessEntry",
         {"PrincipalArn": "arn:aws:iam::123456789012:role/Admin"},
     )
-    assert "IngressClassParams" in manifests(template)
+    text = manifests(template)
+    assert "IngressClassParams" in text
+    assert '"group":{"name":"n8n"}' in text.replace("\\", "")
 
 
 def test_new_cluster_installs_the_add_ons_and_the_official_chart() -> None:
@@ -342,7 +368,7 @@ def test_new_cluster_installs_the_add_ons_and_the_official_chart() -> None:
     assert set(found) == {"external-secrets", "keda", "n8n"}
     n8n = found["n8n"]
     assert n8n["Chart"] == "n8n"
-    assert n8n["Repository"] == "oci://ghcr.io/n8n-io/n8n-helm-chart"
+    assert n8n["Repository"] == "oci://ghcr.io/n8n-io/n8n-helm-chart/n8n"
     assert n8n["Version"] == "1.21.0"
     assert n8n["Namespace"] == "n8n" and n8n["Wait"] is True
 
@@ -381,6 +407,7 @@ def test_pods_reach_aws_through_pod_identity() -> None:
 
 def test_secrets_flow_from_secrets_manager_through_external_secrets() -> None:
     text = manifests(new_cluster())
+    assert "N8N_PROTOCOL" in text and "mergePolicy" in text
     assert '"kind":"ExternalSecret"' in text.replace('\\"', '"')
     for name in (
         "N8N_ENCRYPTION_KEY",

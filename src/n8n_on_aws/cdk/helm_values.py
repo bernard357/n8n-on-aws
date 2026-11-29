@@ -102,6 +102,17 @@ def secret_data(plan: Plan) -> dict[str, SecretRef]:
     return dict(main.secrets)
 
 
+def core_literals(plan: Plan) -> dict[str, str]:
+    """Plain values that chart 1.21 also reads from the core secret."""
+    main = next(role for role in plan.roles if role.name == "main")
+    return {key: main.env[key] for key in ("N8N_HOST", "N8N_PORT", "N8N_PROTOCOL")}
+
+
+def secret_keys(plan: Plan) -> set[str]:
+    """Every key the synchronized secret holds."""
+    return set(secret_data(plan)) | set(core_literals(plan))
+
+
 def queue_prefix(plan: Plan) -> str:
     """Prefix of n8n's keys in Redis; BullMQ's default is ``bull``."""
     main = next(role for role in plan.roles if role.name == "main")
