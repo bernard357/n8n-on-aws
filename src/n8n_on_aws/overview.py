@@ -224,22 +224,24 @@ def _alarms(d: Deployment, y: int) -> dict[str, Any]:
 
 
 def _tasks(d: Deployment, y: int) -> dict[str, Any]:
-    title = "Running tasks"
     if not d.services:
-        return _note(title, "No ECS service found in the stack.", 6, y)
-    metrics = [
-        [
-            "ECS/ContainerInsights",
-            "RunningTaskCount",
-            "ClusterName",
-            cluster,
-            "ServiceName",
-            service,
-            {"label": service},
-        ]
-        for cluster, service in d.services
-    ]
-    return _graph(f"{title} (needs Container Insights)", metrics, 6, y, d.region)
+        return _note("Services", "No ECS service found in the stack.", 6, y)
+    metrics: list[list[Any]] = []
+    for cluster, service in d.services:
+        dims = ["ClusterName", cluster, "ServiceName", service]
+        metrics.append(
+            ["AWS/ECS", "CPUUtilization", *dims, {"label": f"{service} CPU %"}]
+        )
+        metrics.append(
+            [
+                "ECS/ContainerInsights",
+                "RunningTaskCount",
+                *dims,
+                {"label": f"{service} tasks", "yAxis": "right"},
+            ]
+        )
+    title = "Service CPU and running tasks (tasks need Container Insights)"
+    return _graph(title, metrics, 6, y, d.region)
 
 
 def _ingress(d: Deployment, y: int) -> dict[str, Any]:

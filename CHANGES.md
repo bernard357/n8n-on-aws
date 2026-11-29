@@ -24,7 +24,7 @@
   - deployments are found by the `n8n-on-aws:deployment` tag of their `<name>-n8n` stacks, with
     alarms, services, ingress and database read from the stack resources, so `prod` and `prod-eu`
     never mix
-  - one row per deployment: alarm status, running tasks, CloudFront or load balancer requests and
+  - one row per deployment: alarm status, service CPU and running tasks, CloudFront or load balancer requests and
     5xx, database capacity, and links to the editor, the deployment's dashboard and Cost Explorer
   - written with `--deploy` as `n8n-on-aws-overview` (no stack), removed with `--delete`; without
     either flag it lists what it found and writes nothing

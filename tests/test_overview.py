@@ -327,3 +327,17 @@ def test_cli_without_a_region_is_a_usage_error() -> None:
     code, text = _run([], NoRegion([], {}))
     assert code == cli.EXIT_USAGE
     assert "no region" in text
+
+
+def test_service_widget_has_a_metric_that_exists_without_container_insights() -> None:
+    found = {d.name: d for d in _discover(_account())}
+    body = overview.build_body([found["prod"]], REGION)
+    graph = next(
+        w
+        for w in body["widgets"]
+        if w["type"] == "metric" and w["properties"]["metrics"][0][0] == "AWS/ECS"
+    )
+    names = [(m[0], m[1]) for m in graph["properties"]["metrics"]]
+    assert ("AWS/ECS", "CPUUtilization") in names
+    assert ("ECS/ContainerInsights", "RunningTaskCount") in names
+    assert "prod-cluster" in json.dumps(graph)

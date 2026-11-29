@@ -86,7 +86,7 @@ one needs me?":
 .venv/bin/n8n-on-aws overview [--region eu-west-3] --delete   # remove it
 ```
 
-It has one row per deployment: alarm status, running tasks per service, CloudFront or load
+It has one row per deployment: alarm status, service CPU and running tasks, CloudFront or load
 balancer requests and 5xx, database capacity, and links to the editor, the deployment's own
 dashboard and Cost Explorer filtered on its tag. The deployments are found by the
 `n8n-on-aws:deployment` tag of their stacks, not by name. The dashboard is written with
