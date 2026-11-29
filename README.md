@@ -77,6 +77,22 @@ in the templates has a widget.
 Alarms are always created, because the dashboard shows them. They send email only when
 `observability.alarms.email` is set. Turn the dashboard off with
 `observability.dashboard.enabled: false` (the default for `nano`).
+With several deployments in one account and region, one overview dashboard answers "which
+one needs me?":
+
+```shell
+.venv/bin/n8n-on-aws overview [--region eu-west-3]            # list what it finds, write nothing
+.venv/bin/n8n-on-aws overview [--region eu-west-3] --deploy   # write the dashboard n8n-on-aws-overview
+.venv/bin/n8n-on-aws overview [--region eu-west-3] --delete   # remove it
+```
+
+It has one row per deployment: alarm status, running tasks per service, CloudFront or load
+balancer requests and 5xx, database capacity, and links to the editor, the deployment's own
+dashboard and Cost Explorer filtered on its tag. The deployments are found by the
+`n8n-on-aws:deployment` tag of their stacks, not by name. The dashboard is written with
+`put-dashboard` and belongs to no stack, so `destroy` leaves it alone. Run `--deploy` again
+after adding or removing a deployment. It is one more dashboard: $3 a month beyond the
+first 3 in the account.
 
 ## Research and design
 
@@ -139,7 +155,7 @@ The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
 | ECS on EC2 capacity (Auto Scaling groups, Spot hosts for workers) | synthesized, smoke test pending [#10](https://github.com/bernard357/n8n-on-aws/issues/10) |
 | EKS with the official Helm chart | planned [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
 | Cross-region backup copies | planned [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
-| Overview dashboard across deployments | planned [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
+| Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
 | CloudWatch Application Signals (spike) | planned [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
 
 The EKS samples validate and plan, but synthesis stops with a `C1` finding until EKS lands.

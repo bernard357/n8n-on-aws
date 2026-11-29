@@ -64,6 +64,7 @@ pick **frugal defaults**, and make the expensive choices **explicit and justifie
 | ElastiCache node `cache.r7g.large` | ~$170/month per node | ElastiCache Serverless Valkey (pay per GB-hour and ECPU), `cache.t4g.micro` |
 | Container Insights (enhanced) | per metric | off by default |
 | CloudWatch dashboard | first 3 per account free, then $3/month | `dashboard.enabled: false` (default on `nano`) |
+| CloudWatch overview dashboard (`overview --deploy`) | one more dashboard: $3/month beyond the first 3 per account (`F10`) | `overview --delete` when not needed |
 | CloudWatch alarms | $0.10/month each (about 5 to 12 per deployment) | always on: they are the operator's first signal |
 | CloudFront `price_class: all` | higher per-GB rates | `100` (NA + EU) |
 | Log retention "never expire" | grows forever | 30 days default |

@@ -19,6 +19,7 @@ from .plan import Plan, build_plan
 
 if TYPE_CHECKING:
     from .finops.estimate import Estimate
+    from .wizard.lookups import Runner
 
 # Samples ship in the wheel as n8n_on_aws/samples; from source they are fixtures.
 _PACKAGE = Path(__file__).parent
@@ -557,6 +558,58 @@ def cmd_schema(args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+def cmd_overview(args: argparse.Namespace, out: TextIO) -> int:
+    """One dashboard across the deployments of a region, found by their stack tag."""
+    from . import overview
+
+    if args.deploy and args.delete:
+        print("--deploy and --delete exclude each other", file=out)
+        return EXIT_USAGE
+    runner = getattr(args, "runner", None)
+    region = args.region or _default_region(runner)
+    if not region:
+        print("no region: pass --region or set one with `aws configure`", file=out)
+        return EXIT_USAGE
+    cli = overview.AwsCli(region, runner)
+    try:
+        if args.delete:
+            overview.delete(cli)
+            print(f"Deleted dashboard {overview.DASHBOARD_NAME} in {region}.", file=out)
+            return EXIT_OK
+        deployments = overview.discover(cli)
+        body = overview.build_body(deployments, region)
+        print(f"{len(deployments)} deployment(s) in {region}:", file=out)
+        for d in deployments:
+            print(
+                f"  - {d.name}: {len(d.alarms)} alarms, {len(d.services)} services",
+                file=out,
+            )
+        if args.deploy:
+            overview.put(cli, body)
+            print(f"\nDashboard written: {overview.url(region)}", file=out)
+        else:
+            print(
+                "\nDry run: nothing written. Use --deploy to write the dashboard.",
+                file=out,
+            )
+            if args.format == "json":
+                print(json.dumps(body, indent=2), file=out)
+        finding = overview.cost_finding(overview.count_other_dashboards(cli))
+        if finding is not None:
+            print("", file=out)
+            _print_findings([finding], out)
+    except overview.OverviewError as error:
+        print(f"overview: {error}", file=out)
+        return EXIT_INVALID
+    return EXIT_OK
+
+
+def _default_region(runner: Runner | None) -> str | None:
+    from .wizard.lookups import Lookups
+
+    return Lookups(runner=runner).default_region()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="n8n-on-aws",
@@ -643,6 +696,14 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     code: int = args.func(args, out or sys.stdout)
     return code
 
+    p = sub.add_parser(
+        "overview", help="one dashboard across the deployments of a region"
+    )
+    p.add_argument("--region", help="region to look at (default: the AWS CLI one)")
+    p.add_argument("--deploy", action="store_true", help="write the dashboard")
+    p.add_argument("--delete", action="store_true", help="delete the dashboard")
+    p.add_argument("--format", choices=["text", "json"], default="text")
+    p.set_defaults(func=cmd_overview)
 
 if __name__ == "__main__":  # pragma: no cover
     sys.exit(main())

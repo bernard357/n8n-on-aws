@@ -1,6 +1,17 @@
 # Changes
 
 ## Unreleased
+- `n8n-on-aws overview`, one dashboard across the deployments of a region (#13):
+  - deployments are found by the `n8n-on-aws:deployment` tag of their `<name>-n8n` stacks, with
+    alarms, services, ingress and database read from the stack resources, so `prod` and `prod-eu`
+    never mix
+  - one row per deployment: alarm status, running tasks, CloudFront or load balancer requests and
+    5xx, database capacity, and links to the editor, the deployment's dashboard and Cost Explorer
+  - written with `--deploy` as `n8n-on-aws-overview` (no stack), removed with `--delete`; without
+    either flag it lists what it found and writes nothing
+  - `F10` reports the dashboard cost when the account holds more than 3
+  - the choice of a generated dashboard over metric search expressions is recorded in
+    `docs/research/05-cli-and-assistant.md`
 
 - ECS on EC2 capacity, `runtime.ecs.capacity: ec2` (#10):
   - an Auto Scaling group of ECS-optimized Amazon Linux 2023 hosts (arm64 by default) with
