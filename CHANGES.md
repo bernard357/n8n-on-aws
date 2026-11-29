@@ -1,6 +1,21 @@
 # Changes
 
 ## Unreleased
+- CloudFront in front of EKS (#11):
+  - `ingress.kind: cloudfront` with `origin: alb` and the `cloudfront-cognito` wall now
+    synthesize on EKS: the controller's ALB is internal, admits only CloudFront's prefix list,
+    and is reached through a VPC origin
+  - the ALB gets a fixed name, `<name>-n8n`, and a custom resource waits for it after the Helm
+    release; `ingress.domain` now points at it, or at CloudFront, without a manual step, and the
+    `IngressHostnameCommand` output becomes `LoadBalancerDns`
+  - `ingress.waf` puts a web ACL on the EKS ALB through the `wafv2-acl-arn` annotation
+  - the CloudFront code of the ECS stack moved to `cdk/front.py`, shared by both stacks; the
+    ECS templates are byte-identical
+  - the dashboard on EKS gains the CloudFront, load balancer, firewall and login sections
+  - `finops.schedule: office-hours` on EKS is reported as ignored (`C2`); no `C1` finding is
+    left
+  - smoke-tested as `n8n-eks2`: sign-in through the edge wall, webhooks without it, an internal
+    ALB open only to CloudFront, and nothing left after `destroy` and `cleanup` beyond #16
 - EKS smoke test of `eks-new-cluster` on a real account (#11): deployed, a workflow ran on a
   worker, KEDA scaled workers 1 → 3 → 1 on ElastiCache Serverless, then destroyed with nothing
   left but the retained secret. Fixes found by the test:

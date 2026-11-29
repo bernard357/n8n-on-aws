@@ -40,7 +40,7 @@ Without it, main also needs a runner sidecar for manual runs.
 | `ecs` + `fargate-spot` | Capacity provider strategy (base on Fargate, rest on Spot) | Workers only, recommended. Main on Spot loses triggers on interruption |
 | `ecs` + `ec2` | Auto Scaling group of ECS-optimized AL2023 hosts (Graviton by default), capacity provider with managed scaling and draining; a second Spot group, from zero, for workers | Steady loads, Savings Plans or Reserved Instances, more memory per vCPU. Tasks keep `awsvpc` (one security group per task) but get no public IP: a NAT is required and CloudFront goes through the ALB (`T17`). Each host holds as many tasks as it has network interfaces minus one, unless ENI trunking is on (`T18`) |
 | `eks` (new cluster) | EKS **Auto Mode** (default) or managed node group (Fargate profiles are rejected, `T20`) | Official n8n Helm chart, KEDA on Redis, External Secrets, Pod Identity, AWS LB Controller (built in with Auto Mode). Details in the grammar, section 4.7 |
-| `eks` (existing cluster) | Namespace + Helm release + Pod Identity associations | We don't own the cluster: KEDA and External Secrets are installed on request, the load balancer controller must exist (`T21`). CloudFront in front of EKS is not synthesized yet |
+| `eks` (existing cluster) | Namespace + Helm release + Pod Identity associations | We don't own the cluster: KEDA and External Secrets are installed on request, the load balancer controller must exist (`T21`). The ALB, found by name, can sit behind CloudFront as on ECS |
 
 ### Database (PostgreSQL; MySQL is removed in 2.0)
 

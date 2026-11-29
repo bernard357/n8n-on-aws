@@ -412,29 +412,13 @@ def test_nat_instance() -> None:
     t.has_resource_properties("AWS::EC2::Instance", {"InstanceType": "t4g.nano"})
 
 
-@pytest.mark.parametrize(
-    "extra, path",
-    [
-        (
-            {
-                "runtime": {"platform": "eks"},
-                "ingress": {
-                    "kind": "cloudfront",
-                    "cloudfront": {"origin": "alb"},
-                    **DOMAIN,
-                },
-            },
-            "ingress.kind",
-        ),
-    ],
-)
-def test_deferred_features_are_reported(extra: dict[str, Any], path: str) -> None:
-    result = check(extra)
-    assert result.deployment is not None
-    findings = synthesis_findings(result.deployment)
-    assert [f.path for f in findings if f.code == "C1"] == [path]
-    app, _ = build_app(result.deployment)
-    assert app is None
+def test_no_sample_is_deferred() -> None:
+    """Every feature of the grammar is synthesized; C1 stays for future ones."""
+    for path in sorted(FIXTURES.glob("*.yaml")):
+        result = load(path)
+        assert result.deployment is not None
+        findings = synthesis_findings(result.deployment)
+        assert [f for f in findings if f.code == "C1"] == [], path.stem
 
 
 # ------------------------------------------------------------------ cli
@@ -459,15 +443,15 @@ def test_cli_dry_run_writes_templates(tmp_path: Any) -> None:
     assert "Resources" in template
 
 
-def test_cli_dry_run_refuses_deferred_features() -> None:
+def test_cli_dry_run_writes_eks_behind_cloudfront(tmp_path: Any) -> None:
     out = io.StringIO()
     path = str(FIXTURES / "eks-new-cluster.yaml")
     sets = ["ingress.kind=cloudfront", "ingress.cloudfront.origin=alb"]
-    sets += ["auth.mode=none"]
-    args = ["deploy", "-f", path, "--dry-run"]
+    sets += ["auth.mode=cloudfront-cognito"]
+    args = ["deploy", "-f", path, "--dry-run", "-o", str(tmp_path)]
     code = cli.main(args + [x for s in sets for x in ("--set", s)], out)
-    assert code == 1
-    assert "not synthesized yet" in out.getvalue()
+    assert code == 0, out.getvalue()
+    assert (tmp_path / "n8n-eks-n8n.template.json").exists()
 
 
 def test_cli_deploy_runs_cdk(monkeypatch: pytest.MonkeyPatch) -> None:

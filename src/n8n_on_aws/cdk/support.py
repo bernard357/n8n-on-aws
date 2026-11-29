@@ -23,12 +23,13 @@ def _degraded(path: str, message: str) -> Finding:
 def _eks_findings(d: Deployment) -> list[Finding]:
     """What EKS does not cover yet."""
     findings: list[Finding] = []
-    if d.ingress.kind == "cloudfront":
+    if d.finops.schedule.kind == "office-hours":
         findings.append(
-            _not_yet("ingress.kind", "CloudFront in front of the EKS load balancer")
+            _degraded(
+                "finops.schedule",
+                "office hours are not applied on EKS; n8n runs around the clock",
+            )
         )
-    if d.auth.mode == "cloudfront-cognito":
-        findings.append(_not_yet("auth.mode", "the CloudFront login wall on EKS"))
     if d.runtime.eks.keda == "none" and d.is_queued:
         if d.topology.workers.scale_on == "queue-depth":
             findings.append(

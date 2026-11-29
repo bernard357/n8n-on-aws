@@ -31,6 +31,7 @@ from constructs import IConstruct
 from ..config.models import Deployment
 from ..plan import Plan
 from . import metrics as n8n_metrics
+from .alb_lookup import LOOKUP_ID
 from .edge import EDGE_REGION, edge_auth_function_name
 from .waf import Scope, rule_names
 
@@ -74,6 +75,7 @@ FRAMEWORK_MARKERS = (
     "Custom::CrossRegionExport",  # cross-region references (writer and reader)
     "KubectlProvider",  # runs kubectl and helm at deployment
     "@aws-cdk--aws-eks",  # CDK's EKS helpers (handlers, providers)
+    f"/{LOOKUP_ID}/",  # finds the controller's ALB at deployment
 )
 
 # Section order on the dashboard.
@@ -215,6 +217,10 @@ class DashboardBuilder:
         self._backups()
         self._storage()
         if self.d.runtime.platform == "eks":
+            self._ingress()
+            self._controller_alb()
+            self._firewall()
+            self._login()
             self._kubernetes()
         else:
             self._ingress()
@@ -909,6 +915,54 @@ class DashboardBuilder:
                         ("Runners memory (MiB)", memory),
                     ],
                     height=5,
+                )
+            ],
+        )
+
+    def _controller_alb(self) -> None:
+        """The ALB of the EKS release, found by name at deployment."""
+        arn = self.kubernetes.load_balancer.arn
+        # The metric dimension is the end of the ARN: app/<name>/<id>.
+        dimension = cdk.Fn.join(
+            "/",
+            [
+                cdk.Fn.select(1, cdk.Fn.split("/", arn)),
+                cdk.Fn.select(2, cdk.Fn.split("/", arn)),
+                cdk.Fn.select(3, cdk.Fn.split("/", arn)),
+            ],
+        )
+
+        def alb(metric: str, statistic: str, label: str) -> cloudwatch.Metric:
+            return cloudwatch.Metric(
+                namespace="AWS/ApplicationELB",
+                metric_name=metric,
+                dimensions_map={"LoadBalancer": dimension},
+                statistic=statistic,
+                label=label,
+            )
+
+        self.add(
+            INGRESS,
+            "Ingress: load balancer",
+            [
+                self.graphs(
+                    [
+                        ("Requests", [alb("RequestCount", "Sum", "requests")]),
+                        (
+                            "Errors",
+                            [
+                                alb("HTTPCode_ELB_5XX_Count", "Sum", "ALB 5xx"),
+                                alb("HTTPCode_Target_5XX_Count", "Sum", "n8n 5xx"),
+                            ],
+                        ),
+                        (
+                            "Response time (s)",
+                            [
+                                alb("TargetResponseTime", "p50", "p50"),
+                                alb("TargetResponseTime", "p99", "p99"),
+                            ],
+                        ),
+                    ]
                 )
             ],
         )

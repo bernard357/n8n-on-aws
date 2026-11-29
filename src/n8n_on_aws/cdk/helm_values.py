@@ -147,22 +147,54 @@ def _role_only(role: Role, shared: dict[str, str]) -> dict[str, str]:
     return {k: v for k, v in role.env.items() if shared.get(k) != v}
 
 
-def _ingress_annotations(d: Deployment, certificate_arn: str | None) -> dict[str, str]:
+def behind_cloudfront(d: Deployment) -> bool:
+    """True when CloudFront reaches the load balancer through a VPC origin."""
+    return d.ingress.kind == "cloudfront"
+
+
+def internet_facing(d: Deployment) -> bool:
+    """The load balancer scheme, as on ECS: internal behind CloudFront."""
+    return d.ingress.kind == "alb" and d.ingress.public
+
+
+def load_balancer_name(d: Deployment) -> str:
+    """A fixed name, so the stack can find the ALB that the controller creates."""
+    return f"{d.name}-n8n"  # names have at most 25 characters, ALBs 32
+
+
+def _ingress_annotations(
+    d: Deployment,
+    certificate_arn: str | None,
+    prefix_list: str | None,
+    waf_arn: str | None,
+) -> dict[str, str]:
     ingress = d.ingress
     annotations = {
         "alb.ingress.kubernetes.io/scheme": (
-            "internet-facing" if ingress.public else "internal"
+            "internet-facing" if internet_facing(d) else "internal"
         ),
+        "alb.ingress.kubernetes.io/load-balancer-name": load_balancer_name(d),
         "alb.ingress.kubernetes.io/target-type": "ip",
         "alb.ingress.kubernetes.io/group.name": RELEASE,
         "alb.ingress.kubernetes.io/healthcheck-path": "/healthz",
-        "alb.ingress.kubernetes.io/inbound-cidrs": ",".join(ingress.allowed_cidrs),
         "alb.ingress.kubernetes.io/load-balancer-attributes": (
             f"idle_timeout.timeout_seconds={ingress.idle_timeout_seconds},"
             "routing.http.drop_invalid_header_fields.enabled=true"
         ),
     }
-    if certificate_arn:
+    if behind_cloudfront(d):
+        # Only CloudFront's origin-facing addresses reach the internal ALB.
+        assert prefix_list is not None
+        annotations["alb.ingress.kubernetes.io/security-group-prefix-lists"] = (
+            prefix_list
+        )
+    else:
+        annotations["alb.ingress.kubernetes.io/inbound-cidrs"] = ",".join(
+            ingress.allowed_cidrs
+        )
+    if waf_arn:
+        annotations["alb.ingress.kubernetes.io/wafv2-acl-arn"] = waf_arn
+    if certificate_arn and not behind_cloudfront(d):
         annotations["alb.ingress.kubernetes.io/listen-ports"] = (
             '[{"HTTP": 80}, {"HTTPS": 443}]'
         )
@@ -391,6 +423,8 @@ def chart_values(
     certificate_arn: str | None = None,
     cognito: dict[str, str] | None = None,
     subnets: str | None = None,
+    prefix_list: str | None = None,
+    waf_arn: str | None = None,
 ) -> dict[str, Any]:
     """The values file of the release."""
     main = next(role for role in plan.roles if role.name == "main")
@@ -533,7 +567,7 @@ def chart_values(
     url = resolve(plan.url)
     values["editor"] = {"url": url.rstrip("/")}
     values["webhook"] = {"url": url.rstrip("/")}
-    annotations = _ingress_annotations(d, certificate_arn)
+    annotations = _ingress_annotations(d, certificate_arn, prefix_list, waf_arn)
     if subnets:
         annotations["alb.ingress.kubernetes.io/subnets"] = subnets
     wall = {**annotations, **login_annotations(d, cognito)}

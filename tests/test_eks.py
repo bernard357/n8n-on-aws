@@ -278,12 +278,30 @@ def _secret_key_refs(docs: Any) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("name", ["eks-new-cluster", "eks-existing-cluster"])
-def test_values_render_with_the_official_chart(name: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "name, overrides",
+    [
+        ("eks-new-cluster", []),
+        ("eks-existing-cluster", []),
+        (
+            "eks-new-cluster",
+            [
+                "ingress.kind=cloudfront",
+                "ingress.cloudfront.origin=alb",
+                "auth.mode=cloudfront-cognito",
+                "ingress.waf.kind=managed",
+            ],
+        ),
+    ],
+    ids=["new", "existing", "cloudfront"],
+)
+def test_values_render_with_the_official_chart(
+    name: str, overrides: list[str], tmp_path: Path
+) -> None:
     """``helm template`` accepts the values; skipped without helm or network."""
     if shutil.which("helm") is None:
         pytest.skip("helm is not installed")
-    result = load(FIXTURES / f"{name}.yaml")
+    result = load(FIXTURES / f"{name}.yaml", overrides=overrides)
     assert result.deployment is not None
     d = result.deployment
     values = chart_values(
@@ -298,6 +316,8 @@ def test_values_render_with_the_official_chart(name: str, tmp_path: Path) -> Non
         ingress_class="alb",
         certificate_arn="arn:aws:acm:eu-west-1:111111111111:certificate/abc",
         cognito={"arn": "arn:pool", "client": "client-id", "domain": "prefix"},
+        prefix_list="pl-cloudfront",
+        waf_arn="arn:aws:wafv2:eu-west-1:111111111111:regional/webacl/n8n/abc",
     )
     chart = d.runtime.eks.chart
     pull = subprocess.run(
@@ -510,23 +530,14 @@ def test_eks_samples_no_longer_stop_at_a_not_yet_finding() -> None:
         assert synthesis_findings(result.deployment) == []
 
 
-def test_cloudfront_in_front_of_eks_is_not_synthesized_yet() -> None:
-    result = resolve(
-        merge(
-            BASE,
-            {
-                "runtime": {"platform": "eks"},
-                "ingress": {
-                    "kind": "cloudfront",
-                    "cloudfront": {"origin": "alb"},
-                    **DOMAIN,
-                },
-            },
-        )
+def test_ignored_ecs_features_are_reported_on_eks() -> None:
+    result = load(
+        FIXTURES / "eks-new-cluster.yaml",
+        overrides=["finops.schedule.kind=office-hours"],
     )
     assert result.deployment is not None
     findings = synthesis_findings(result.deployment)
-    assert [f.path for f in findings if f.code == "C1"] == ["ingress.kind"]
+    assert [f.path for f in findings if f.code == "C2"] == ["finops.schedule"]
 
 
 def test_without_keda_the_degraded_scaling_is_reported() -> None:
@@ -556,3 +567,162 @@ def test_t21_controller_install_needs_a_cluster_we_create() -> None:
     assert "T21" in _rule({"runtime": {"eks": {"cluster": existing}}})
     ok = {"cluster": existing, "load_balancer_controller": "existing"}
     assert "T21" not in _rule({"runtime": {"eks": ok}})
+
+
+# ------------------------------------------------------- CloudFront on EKS
+
+CLOUDFRONT = {
+    "ingress": {"kind": "cloudfront", "cloudfront": {"origin": "alb"}},
+    "auth": {"mode": "cloudfront-cognito"},
+}
+
+
+def _cloudfront_app(*extra: dict[str, Any]) -> cdk.App:
+    return _app(_data("eks-new-cluster", CLOUDFRONT, *extra))
+
+
+@cache
+def behind_cloudfront() -> Template:
+    return stack(_cloudfront_app(), "-n8n")
+
+
+def test_alb_behind_cloudfront_is_internal_and_open_to_cloudfront_only() -> None:
+    values = chart_values(
+        *_resolved("eks-new-cluster", CLOUDFRONT),
+        lambda value: value,
+        ingress_class="alb",
+        prefix_list="pl-cloudfront",
+    )
+    editor = values["ingress"]["annotations"]
+    assert editor["alb.ingress.kubernetes.io/scheme"] == "internal"
+    assert editor["alb.ingress.kubernetes.io/load-balancer-name"] == "n8n-eks-n8n"
+    assert (
+        editor["alb.ingress.kubernetes.io/security-group-prefix-lists"]
+        == "pl-cloudfront"
+    )
+    assert "alb.ingress.kubernetes.io/inbound-cidrs" not in editor
+    assert "alb.ingress.kubernetes.io/certificate-arn" not in editor
+    assert editor["alb.ingress.kubernetes.io/listen-ports"] == '[{"HTTP": 80}]'
+    # The wall is at the edge, so the ALB carries none.
+    assert not any("auth-" in key for key in editor)
+
+
+def _resolved(name: str, *overrides: dict[str, Any]) -> tuple[Any, Any]:
+    result = resolve(_data(name, *overrides))
+    assert result.ok and result.deployment is not None, result.findings
+    return result.deployment, build_plan(result.deployment)
+
+
+def test_cloudfront_reaches_the_controller_alb_through_a_vpc_origin() -> None:
+    template = behind_cloudfront()
+    template.has_resource_properties(
+        "AWS::CloudFront::VpcOrigin",
+        {
+            "VpcOriginEndpointConfig": Match.object_like(
+                {
+                    "HTTPPort": 80,
+                    "OriginProtocolPolicy": "http-only",
+                    "Arn": {"Fn::GetAtt": [Match.any_value(), "Arn"]},
+                }
+            )
+        },
+    )
+    template.resource_count_is("AWS::CloudFront::Distribution", 1)
+    template.has_resource_properties(
+        "AWS::CloudFormation::CustomResource",
+        {"Name": "n8n-eks-n8n", "Revision": "internal"},
+    )
+
+
+def test_the_lookup_waits_for_the_release() -> None:
+    template = behind_cloudfront()
+    lookups = template.find_resources(
+        "AWS::CloudFormation::CustomResource", {"Properties": {"Name": "n8n-eks-n8n"}}
+    )
+    (resource,) = lookups.values()
+    release = [
+        key
+        for key, value in template.find_resources(
+            "Custom::AWSCDK-EKS-HelmChart"
+        ).items()
+        if value["Properties"]["Release"] == "n8n"
+    ]
+    assert release[0] in resource["DependsOn"]
+
+
+def test_cloudfront_carries_the_edge_wall_and_the_domain() -> None:
+    template = behind_cloudfront()
+    template.has_resource_properties(
+        "AWS::CloudFront::Distribution",
+        {
+            "DistributionConfig": Match.object_like(
+                {
+                    "Aliases": ["n8n.example.com"],
+                    "DefaultCacheBehavior": Match.object_like(
+                        {
+                            "LambdaFunctionAssociations": Match.array_with(
+                                [Match.object_like({"EventType": "viewer-request"})]
+                            )
+                        }
+                    ),
+                }
+            )
+        },
+    )
+    template.has_resource_properties("AWS::Route53::RecordSet", {"Type": "A"})
+    template.has_resource_properties("AWS::Route53::RecordSet", {"Type": "AAAA"})
+    template.has_resource_properties(
+        "AWS::Cognito::UserPoolClient", {"GenerateSecret": False}
+    )
+    assert "IngressClassParams" in manifests(template)
+    assert '"scheme":"internal"' in manifests(template).replace("\\", "")
+
+
+def test_cloudfront_in_another_region_uses_the_us_east_1_stack() -> None:
+    app = _cloudfront_app({"aws": {"region": "eu-west-3"}})
+    names = sorted(c.stack_name for c in app.node.children if isinstance(c, cdk.Stack))
+    assert "n8n-eks-edge" in names
+    stack(app, "-n8n").resource_count_is("AWS::CloudFront::Distribution", 1)
+
+
+def test_the_domain_points_at_the_controller_alb_without_cloudfront() -> None:
+    template = new_cluster()
+    template.has_resource_properties(
+        "AWS::Route53::RecordSet",
+        {
+            "Name": "n8n.example.com",
+            "Type": "A",
+            "AliasTarget": Match.object_like(
+                {"HostedZoneId": {"Fn::GetAtt": [Match.any_value(), "ZoneId"]}}
+            ),
+        },
+    )
+
+
+def test_a_web_acl_on_the_alb_is_set_by_annotation() -> None:
+    app = _app(_data("eks-new-cluster", {"ingress": {"waf": {"kind": "managed"}}}))
+    template = stack(app, "-n8n")
+    template.has_resource_properties("AWS::WAFv2::WebACL", {"Scope": "REGIONAL"})
+    assert "wafv2-acl-arn" in values_of(template)
+
+
+def test_dashboard_covers_cloudfront_and_the_firewalls_on_eks() -> None:
+    from n8n_on_aws.cdk.dashboard import DashboardBuilder, unmonitored
+
+    app = _cloudfront_app(
+        {
+            "ingress": {
+                "cloudfront": {"waf": {"kind": "managed"}},
+                "waf": {"kind": "managed"},
+            },
+            "observability": {"dashboard": {"enabled": True}},
+        }
+    )
+    service = app.node.find_child("n8n-eks-n8n")
+    builder = getattr(service, "operations", None)
+    assert isinstance(builder, DashboardBuilder)
+    assert unmonitored(app, builder) == []
+    titles = builder.titles
+    for title in ("Ingress: CloudFront", "Ingress: load balancer", "Kubernetes"):
+        assert title in titles
+    assert any(t.startswith("Firewall") for t in titles)

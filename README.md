@@ -153,9 +153,9 @@ The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
 | Cost estimate in `plan`, `max_monthly_usd` guard | ✅ [#8](https://github.com/bernard357/n8n-on-aws/issues/8) |
 | `n8n-on-aws init` assistant | ✅ [#9](https://github.com/bernard357/n8n-on-aws/issues/9) |
 | ECS on EC2 capacity (Auto Scaling groups, Spot hosts for workers) | ✅ [#10](https://github.com/bernard357/n8n-on-aws/issues/10) |
-| EKS with the official Helm chart (Auto Mode or managed nodes, KEDA, External Secrets, Pod Identity, ALB with Cognito or OIDC) | ✅ smoke-tested on a new Auto Mode cluster; CloudFront in front of EKS is not synthesized [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
+| EKS with the official Helm chart (Auto Mode or managed nodes, KEDA, External Secrets, Pod Identity, ALB with Cognito or OIDC) | ✅ smoke-tested on a new Auto Mode cluster; CloudFront in front of EKS smoke-tested with the edge wall [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
 | Cross-region backup copies, smoke-tested through the nightly rule and a restore | ✅ [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
 | Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
 | CloudWatch Application Signals (spike) | planned [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
 
-On EKS the load balancer is created by the AWS Load Balancer Controller, so its host name is known only after deployment: point `ingress.domain` at it with the `IngressHostnameCommand` output of the `<name>-n8n` stack.
+On EKS the load balancer is created by the AWS Load Balancer Controller after the Helm release; the stack waits for it by name, then points `ingress.domain` at it, or at CloudFront when it is in front.

@@ -42,6 +42,7 @@ class NetworkStack(cdk.Stack):
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
         self.d = d
+        self._prefix_list: str | None = None
         if d.network.vpc.kind == "create":
             self._create_vpc()
         else:
@@ -134,6 +135,11 @@ class NetworkStack(cdk.Stack):
 
     def cloudfront_prefix_list(self) -> str:
         """ID of the managed prefix list of CloudFront origin-facing addresses."""
+        if self._prefix_list is None:
+            self._prefix_list = self._lookup_prefix_list()
+        return self._prefix_list
+
+    def _lookup_prefix_list(self) -> str:
         log_group = logs.LogGroup(
             self,
             "CloudFrontPrefixListLogs",

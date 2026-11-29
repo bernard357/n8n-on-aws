@@ -17,33 +17,45 @@ from typing import TYPE_CHECKING, Any, cast
 
 import aws_cdk as cdk
 from aws_cdk import aws_certificatemanager as acm
+from aws_cdk import aws_cloudfront as cloudfront
+from aws_cdk import aws_cloudfront_origins as origins
 from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_eks as eks_l1
 from aws_cdk import aws_eks_v2 as eks
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_kms as kms
+from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_route53 as route53
+from aws_cdk import aws_route53_targets as route53_targets
 from aws_cdk import aws_s3 as s3
+from aws_cdk import aws_wafv2 as wafv2
 from aws_cdk import custom_resources as cr
 from aws_cdk.lambda_layer_kubectl_v35 import KubectlV35Layer
 from constructs import Construct
 
 from ..config.models import Deployment, SecretRef
 from ..plan import Plan
+from .alb_lookup import LOOKUP_ID, AlbLookup
 from .data import DataStack
 from .data import _selection_kwargs as selection
-from .edge import EdgeStack, hosted_zone
+from .edge import EdgeStack, hosted_zone, needs_edge_auth
+from .front import EdgeFront
 from .helm_values import (
     OIDC_SECRET_NAME,
     RELEASE,
     SECRET_NAME,
     SERVICE_ACCOUNT,
+    behind_cloudfront,
     chart_values,
     core_literals,
+    internet_facing,
+    load_balancer_name,
     secret_data,
 )
 from .network import NetworkStack
 from .shared import build_budget, build_cognito
+from .waf import web_acl
 
 if TYPE_CHECKING:
     from .dashboard import DashboardBuilder
@@ -61,7 +73,7 @@ GRAVITON = re.compile(r"^[a-z]+\d+[a-z]*g[a-z]*\.")
 DATABASE_SECRET = "${database.secret}"
 
 
-class EksStack(cdk.Stack):
+class EksStack(EdgeFront):
     """n8n on Kubernetes: one Helm release, on a new or an existing cluster."""
 
     def __init__(
@@ -93,11 +105,28 @@ class EksStack(cdk.Stack):
         self.created: eks.Cluster | None
         self.ingress_class: eks.KubernetesManifest | None
         self.insights = False
+        self.distribution: cloudfront.Distribution | None = None
+        self.edge_acl: wafv2.CfnWebACL | None = None
+        self.auth_function: lambda_.Function | None = None
+        self.alb_acl: wafv2.CfnWebACL | None = None
+        self.alb = None  # the ALB is the controller's: see load_balancer
         self._cluster()
         self._data_access()
         self._identity()
         self._add_ons()
         self._release()
+        self.load_balancer = AlbLookup(
+            self,
+            LOOKUP_ID,
+            name=load_balancer_name(d),
+            revision="internet-facing" if internet_facing(d) else "internal",
+        )
+        self.load_balancer.node.add_dependency(self.release)
+        if behind_cloudfront(d):
+            self._distribution(self._origin())
+        if needs_edge_auth(d):
+            self._edge_auth_config()
+        self._dns()
         build_budget(self, d)
         self._outputs()
 
@@ -498,8 +527,9 @@ class EksStack(cdk.Stack):
                     "metadata": {"name": INGRESS_CLASS},
                     "spec": {
                         "scheme": "internet-facing"
-                        if self.d.ingress.public
+                        if internet_facing(self.d)
                         else "internal",
+                        "loadBalancerName": load_balancer_name(self.d),
                         # Auto Mode ignores the group.name annotation: without this,
                         # each Ingress of the release gets an ALB of its own.
                         "group": {"name": RELEASE},
@@ -545,9 +575,10 @@ class EksStack(cdk.Stack):
 
     # -------------------------------------------------------------- release
     def _certificate_arn(self) -> str | None:
+        """The ALB certificate; behind CloudFront, the ALB speaks plain HTTP."""
         ingress = self.d.ingress
         spec = ingress.certificate
-        if ingress.domain is None:
+        if ingress.domain is None or behind_cloudfront(self.d):
             return None
         if spec.kind == "existing":
             return spec.arn
@@ -646,8 +677,9 @@ class EksStack(cdk.Stack):
                 "client": client.user_pool_client_id,
                 "domain": domain.domain_name,
             }
+        placement = net.ingress_subnets if internet_facing(d) else net.task_subnets
         subnets = cdk.Fn.join(
-            ",", net.vpc.select_subnets(**selection(net.ingress_subnets)).subnet_ids
+            ",", net.vpc.select_subnets(**selection(placement)).subnet_ids
         )
         values = chart_values(
             d,
@@ -657,6 +689,8 @@ class EksStack(cdk.Stack):
             certificate_arn=self._certificate_arn(),
             cognito=cognito_ids,
             subnets=subnets,
+            prefix_list=net.cloudfront_prefix_list() if behind_cloudfront(d) else None,
+            waf_arn=self._alb_waf(),
         )
         manifests = cluster.add_manifest("Secrets", *self._secrets_manifests())
         manifests.node.add_dependency(self.namespace_manifest)
@@ -689,6 +723,74 @@ class EksStack(cdk.Stack):
             release.node.add_dependency(node)
         self.release = release
 
+    # -------------------------------------------------------- ingress, dns
+    def _alb_waf(self) -> str | None:
+        """The regional web ACL of the ALB, set on it by the controller."""
+        waf = self.d.ingress.waf
+        if waf.kind == "none":
+            return None
+        if waf.kind == "existing":
+            return waf.arn
+        self.alb_acl = web_acl(self, self.d, "REGIONAL")
+        return self.alb_acl.attr_arn
+
+    def _origin(self) -> cloudfront.IOrigin:
+        """The internal ALB, through a CloudFront VPC origin."""
+        name = f"{self.d.name}-n8n"
+        # The L2 endpoint wants an ALB object; the controller's ALB is only an ARN.
+        created = cloudfront.CfnVpcOrigin(
+            self,
+            "VpcOrigin",
+            vpc_origin_endpoint_config=cloudfront.CfnVpcOrigin.VpcOriginEndpointConfigProperty(
+                arn=self.load_balancer.arn,
+                name=name,
+                http_port=80,
+                https_port=443,
+                origin_protocol_policy="http-only",
+            ),
+        )
+        endpoint = cloudfront.VpcOrigin.from_vpc_origin_attributes(
+            self,
+            "VpcOriginRef",
+            vpc_origin_id=created.attr_id,
+            vpc_origin_arn=created.attr_arn,
+            domain_name=self.load_balancer.dns_name,
+        )
+        return origins.VpcOrigin.with_vpc_origin(
+            endpoint,
+            domain_name=self.load_balancer.dns_name,
+            read_timeout=cdk.Duration.seconds(60),
+        )
+
+    def _dns(self) -> None:
+        """The domain points at CloudFront, or at the ALB once it exists."""
+        domain = self.d.ingress.domain
+        if not domain or self.zone is None:
+            return
+        if self.distribution is not None:
+            target = route53.RecordTarget.from_alias(
+                route53_targets.CloudFrontTarget(self.distribution)
+            )
+            route53.ARecord(
+                self, "Alias", zone=self.zone, record_name=domain, target=target
+            )
+            route53.AaaaRecord(
+                self, "AliasV6", zone=self.zone, record_name=domain, target=target
+            )
+            return
+        route53.CfnRecordSet(
+            self,
+            "Alias",
+            hosted_zone_id=self.zone.hosted_zone_id,
+            name=domain,
+            type="A",
+            alias_target=route53.CfnRecordSet.AliasTargetProperty(
+                dns_name=f"dualstack.{self.load_balancer.dns_name}",
+                hosted_zone_id=self.load_balancer.zone_id,
+                evaluate_target_health=False,
+            ),
+        )
+
     # -------------------------------------------------------------- outputs
     def _outputs(self) -> None:
         name = self.cluster.cluster_name
@@ -701,10 +803,11 @@ class EksStack(cdk.Stack):
         )
         cdk.CfnOutput(
             self,
-            "IngressHostnameCommand",
-            value=(
-                f"kubectl get ingress {RELEASE}-main -n {self.namespace} "
-                "-o jsonpath='{.status.loadBalancer.ingress[0].hostname}'"
-            ),
-            description="host name of the load balancer: point the domain at it",
+            "LoadBalancerDns",
+            value=self.load_balancer.dns_name,
+            description="the ALB created by the controller",
         )
+        if self.distribution is not None:
+            cdk.CfnOutput(
+                self, "DistributionId", value=self.distribution.distribution_id
+            )
