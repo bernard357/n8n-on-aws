@@ -153,3 +153,4 @@ USD a month, prices of 2026-11-19, default assumptions of each profile.
    the task role, against plain HTTP with the prefix-list lock.
 2. ~~Price List API coverage and caching for the estimator~~: done in #8 with a dated table.
 3. ECS scheduled scaling to zero and n8n's behaviour at start-up (missed schedules).
+4. ~~CloudWatch Application Signals for n8n~~: measured in #14, not worth a default; see [8](08-application-signals.md).
