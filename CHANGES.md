@@ -48,6 +48,8 @@
   - the dashboard has a Backups section (backup and copy jobs) and alarms on failed jobs
   - `destroy` says what stays in the copy region and how to remove it; the restore runbook is in
     4.6 of the grammar doc
+  - the role of the backup plan also carries the restore policy, without which a restore of a
+    copied recovery point is refused
   - `cleanup` also clears the helper log groups in the copy region; `plan` lists the copy stack
   - new sample `backup-cross-region.yaml`
 - ECS on EC2 capacity, `runtime.ecs.capacity: ec2` (#10):

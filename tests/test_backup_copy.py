@@ -142,6 +142,19 @@ def test_the_plan_copies_to_that_vault_with_its_own_retention() -> None:
     assert _stack("n8n-backup-copy-data").region == "eu-west-1"
 
 
+def test_the_backup_role_can_also_restore() -> None:
+    t = _sample()[1]["data"]
+    roles = t.find_resources(
+        "AWS::IAM::Role",
+        {"Properties": {"AssumeRolePolicyDocument": Match.any_value()}},
+    )
+    managed = json.dumps(
+        [r["Properties"].get("ManagedPolicyArns", []) for r in roles.values()]
+    )
+    assert "AWSBackupServiceRolePolicyForBackup" in managed
+    assert "AWSBackupServiceRolePolicyForRestores" in managed
+
+
 def test_the_encryption_key_secret_is_replicated_with_the_copy_key() -> None:
     t = _sample()[1]["data"]
     secrets = t.find_resources(

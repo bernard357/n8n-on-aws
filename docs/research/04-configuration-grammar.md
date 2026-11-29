@@ -358,11 +358,13 @@ The vault, its key and its recovery points are retained when the stacks are dele
 
 Use it when the deployment region is lost or its vault is gone. Every step runs in the `cross_region` region, and the CDK must be bootstrapped there.
 
-1. Find the latest recovery point of the database: `aws backup list-recovery-points-by-backup-vault --backup-vault-name <vault> --region <cross_region>`.
-2. Start the restore job in that region (`aws backup start-restore-job`) into a subnet group and security group of a VPC there. For Aurora and RDS, restore a cluster or instance; for EFS, restore a file system.
-3. Check that the replicated secret `<name>/n8n-encryption-key` exists in that region and that its value is the key of the lost deployment. n8n cannot read its stored credentials with any other key.
-4. Deploy n8n against the restored resources: set `aws.region` to the new region, `database.kind: external` with the restored endpoint and its credentials secret, and `n8n.encryption_key: {kind: existing, secret: <name>/n8n-encryption-key}`. `T19` does not apply, because `backup.cross_region` is left out.
-5. Open n8n, check a workflow and a credential, then re-point DNS.
+1. Find the latest recovery point of the database: `aws backup list-recovery-points-by-backup-vault --backup-vault-name <name>-copy --region <cross_region>`.
+2. Create what the restore needs in that region: a subnet group over two subnets and a security group. The copy region may have no default VPC.
+3. Start the restore (`aws backup start-restore-job --resource-type Aurora`) with the metadata of `aws backup get-recovery-point-restore-metadata`, and change three values: `DBClusterIdentifier` to a new name, `DBSubnetGroupName` and `VpcSecurityGroupIds` to those of step 2, and `KmsKeyId` to the copy key (`alias/<name>-backup-copy`). The metadata names the key of the lost region, which the restore cannot use. The role of the backup plan can restore: it carries the restore policy. Then add an instance to the restored cluster.
+4. Reset the master password with `aws rds modify-db-cluster --master-user-password`, and keep it in a Secrets Manager secret in that region. The database credentials secret `<name>/database` is not replicated, so the old password is lost with the region.
+5. Check that the replicated secret `<name>/n8n-encryption-key` exists in that region and holds the value of the lost deployment. n8n cannot read its stored credentials with any other key.
+6. Deploy n8n against the restored cluster: set `aws.region` to the new region, `database.kind: external` with the restored endpoint, the secret of step 4 and `security_group_id` of the cluster, and `n8n.encryption_key: {kind: existing, secret: <name>/n8n-encryption-key}`. `T19` does not apply, because `backup.cross_region` is left out.
+7. Open n8n, check a workflow and a credential, then re-point DNS.
 
 The copy is a recovery point, so the restore returns the data of the last completed copy, at most one day old with the daily schedule.
 

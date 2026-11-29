@@ -10,6 +10,7 @@ from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_efs as efs
 from aws_cdk import aws_elasticache as elasticache
 from aws_cdk import aws_events as events
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_kms as kms
 from aws_cdk import aws_rds as rds
 from aws_cdk import aws_s3 as s3
@@ -408,7 +409,16 @@ class DataStack(cdk.Stack):
             )
         )
         self.backup_plan = plan
-        plan.add_selection("Data", resources=resources)
+        selection = plan.add_selection("Data", resources=resources)
+        # the role of the plan also restores: the backup policy alone is refused
+        # by rds:RestoreDBClusterFromSnapshot (found restoring a copied point)
+        role = selection.grant_principal
+        assert isinstance(role, iam.Role)
+        role.add_managed_policy(
+            iam.ManagedPolicy.from_aws_managed_policy_name(
+                "service-role/AWSBackupServiceRolePolicyForRestores"
+            )
+        )
 
 
 def _selection_kwargs(selection: ec2.SubnetSelection) -> dict[str, Any]:
