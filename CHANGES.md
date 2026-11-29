@@ -61,6 +61,12 @@
     the same tasks; `make prices` also fetches EC2 instance and gp3 prices
   - `init` offers EC2 hosts, with only the instance types the tasks fit on
   - new sample `ec2-capacity.yaml`
+  - smoke test of `ec2-capacity` behind an ALB with a custom domain (eu-west-3): n8n answered
+    on `/healthz`; the Spot group started two hosts from zero when workers scaled; a drained
+    host handed its worker task to another before stopping; `destroy` deleted the services,
+    capacity providers and groups without help, and no instance, volume, launch template or
+    cluster was left. Left behind: the final Aurora snapshot and the n8n encryption key secret
+    (retained data), and the ACM validation CNAME in the hosted zone
 
 - `n8n-on-aws init`, an assistant that writes a minimal, commented `n8n.yaml` (#9):
   - questions in the order of the decision tree: name and region, size with each profile's
