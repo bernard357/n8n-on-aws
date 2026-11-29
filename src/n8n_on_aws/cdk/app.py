@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from ..config.models import Deployment
 from ..config.rules import Finding
 from ..plan import build_plan
+from .backup_copy import BackupCopyStack, needs_backup_copy
 from .dashboard import DashboardBuilder
 from .data import DataStack
 from .edge import (
@@ -69,6 +70,10 @@ def bootstrap_regions(d: Deployment) -> list[str]:
         or needs_edge_waf(d)
     ):
         regions.append(EDGE_REGION)
+    if needs_backup_copy(d):
+        assert d.backup.cross_region is not None
+        if d.backup.cross_region not in regions:
+            regions.append(d.backup.cross_region)
     return regions
 
 
@@ -102,6 +107,17 @@ def build_app(
             cross_region_references=True,
             description=description.format("global resources"),
         )
+    backup_copy: BackupCopyStack | None = None
+    if needs_backup_copy(d):
+        assert d.backup.cross_region is not None
+        backup_copy = BackupCopyStack(
+            app,
+            f"{d.name}-backup-copy",
+            d,
+            env=cdk.Environment(account=env.account, region=d.backup.cross_region),
+            cross_region_references=True,
+            description=description.format("backup copies"),
+        )
     network = NetworkStack(
         app, f"{d.name}-network", d, env=env, description=description.format("network")
     )
@@ -110,7 +126,9 @@ def build_app(
         f"{d.name}-data",
         d,
         network,
+        backup_copy,
         env=env,
+        cross_region_references=backup_copy is not None,
         description=description.format("data services"),
     )
     service = ServiceStack(

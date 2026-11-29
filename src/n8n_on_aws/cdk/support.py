@@ -26,9 +26,19 @@ def synthesis_findings(d: Deployment) -> list[Finding]:
     if d.runtime.platform == "eks":
         findings.append(_not_yet("runtime.platform", "EKS"))
     if d.backup.kind == "aws-backup" and d.backup.cross_region:
-        findings.append(
-            _degraded("backup.cross_region", "cross-region backup copies are ignored")
-        )
+        from .app import environment
+
+        region = environment(d).region
+        if d.aws.region is None and d.backup.cross_region == region:
+            findings.append(
+                Finding(
+                    level="error",
+                    code="T19",
+                    path="backup.cross_region",
+                    message=f"{region} is the region of the deployment",
+                    hint="pick another region",
+                )
+            )
     if d.observability.prometheus == "amp":
         findings.append(
             _degraded(

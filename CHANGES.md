@@ -13,6 +13,19 @@
   - the choice of a generated dashboard over metric search expressions is recorded in
     `docs/research/05-cli-and-assistant.md`
 
+- Cross-region backup copies, `backup.cross_region` (#12):
+  - a `<name>-backup-copy` stack in the copy region with a KMS key and a backup vault, both
+    retained; the daily rule of the backup plan gets a copy action to that vault, kept for
+    `backup.retention_days`
+  - the n8n encryption-key secret that n8n-on-aws creates is replicated to the copy region
+    with the copy key, so a restored database stays readable
+  - `T19` rejects a copy without `aws-backup` or in the deployment region, and warns when an
+    existing encryption key secret is not replicated; `F11` costs the copy; the `C2` warning
+    is gone
+  - the dashboard has a Backups section (backup and copy jobs) and alarms on failed jobs
+  - `destroy` says what stays in the copy region and how to remove it; the restore runbook is in
+    4.6 of the grammar doc
+  - new sample `backup-cross-region.yaml`
 - ECS on EC2 capacity, `runtime.ecs.capacity: ec2` (#10):
   - an Auto Scaling group of ECS-optimized Amazon Linux 2023 hosts (arm64 by default) with
     IMDSv2, encrypted gp3 root volumes and an ECS capacity provider with managed scaling and

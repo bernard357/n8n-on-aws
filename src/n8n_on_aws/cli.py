@@ -356,6 +356,19 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
             "groups under /aws/lambda/<name>-, which `n8n-on-aws cleanup` deletes",
             file=out,
         )
+        spec = result.deployment.backup
+        if spec.kind == "aws-backup" and spec.cross_region:
+            name = result.deployment.name
+            print(
+                f"note: the backup vault {name}-copy, its key and the replicated "
+                f"encryption key secret stay in {spec.cross_region}, with the "
+                "recovery points; remove them on purpose: aws backup "
+                "list-recovery-points-by-backup-vault, aws backup "
+                "delete-recovery-point for each, aws backup delete-backup-vault, "
+                "then schedule the key for deletion and delete the secret "
+                f"{name}/n8n-encryption-key",
+                file=out,
+            )
         if result.deployment.auth.mode == "cloudfront-cognito":
             print(
                 "note: the Lambda@Edge login wall is retained, because AWS deletes "

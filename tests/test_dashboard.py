@@ -30,6 +30,7 @@ SAMPLES = [
     "enterprise-ha",
     "existing-landing-zone",
     "ec2-capacity",
+    "backup-cross-region",
 ]
 
 

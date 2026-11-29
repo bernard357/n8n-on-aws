@@ -75,7 +75,8 @@ FRAMEWORK_MARKERS = (
 HEADER, HEALTH, INGRESS, FIREWALL, LOGIN = 0, 10, 20, 21, 22
 JOBS, ROLES, HOSTS, PROCESS = 25, 30, 31, 33
 RUNNERS, LOGS = 35, 40
-DATABASE, QUEUE, FILES, STORAGE, NETWORK, GLUE, COST = 50, 60, 70, 80, 90, 100, 110
+DATABASE, QUEUE, FILES, BACKUPS, STORAGE = 50, 60, 70, 75, 80
+NETWORK, GLUE, COST = 90, 100, 110
 
 _NOT_MONITORED = "is outside this deployment and is not monitored here."
 
@@ -204,6 +205,7 @@ class DashboardBuilder:
         self._database()
         self._queue()
         self._files()
+        self._backups()
         self._storage()
         self._ingress()
         self._firewall()
@@ -1218,6 +1220,70 @@ class DashboardBuilder:
             90,
             "EFS is above 90% of its I/O limit for 15 minutes",
         )
+
+    def _backups(self) -> None:
+        plan = self.data.backup_plan
+        if plan is None:
+            return
+        d = self.d
+        vault = plan.backup_vault.backup_vault_name
+
+        def jobs(name: str, vault_name: str, label: str) -> cloudwatch.Metric:
+            return cloudwatch.Metric(
+                namespace="AWS/Backup",
+                metric_name=name,
+                dimensions_map={"BackupVaultName": vault_name},
+                statistic="Sum",
+                period=cdk.Duration.hours(1),
+                label=label,
+            )
+
+        specs = [
+            (
+                "Backup jobs",
+                [
+                    jobs("NumberOfBackupJobsCompleted", vault, "completed"),
+                    jobs("NumberOfBackupJobsFailed", vault, "failed"),
+                ],
+            )
+        ]
+        failed = [("NumberOfBackupJobsFailed", vault, "BackupJobsFailed")]
+        text = (
+            f"AWS Backup plan `{d.name}-backup`, daily at 03:00 UTC, kept "
+            f"{d.backup.retention_days} days."
+        )
+        if self.data.backup_copy is not None:
+            target = f"{d.name}-copy"
+            region = self.data.backup_copy.region
+            specs.append(
+                (
+                    f"Copy jobs to {region}",
+                    [
+                        jobs("NumberOfCopyJobsCompleted", target, "completed"),
+                        jobs("NumberOfCopyJobsFailed", target, "failed"),
+                    ],
+                )
+            )
+            failed.append(("NumberOfCopyJobsFailed", target, "CopyJobsFailed"))
+            text += (
+                f" Copies go to vault `{target}` in {region}; the copy jobs report "
+                "under that vault name."
+            )
+        self.add(
+            BACKUPS,
+            "Backups",
+            [[_text(text, height=1)], self.graphs(specs, height=5)],
+            covers=[plan],
+        )
+        for name, vault_name, alarm_id in failed:
+            noun = "copy" if "Copy" in name else "backup"
+            self.alarm(
+                alarm_id,
+                jobs(name, vault_name, "failed"),
+                0,
+                f"an AWS Backup {noun} job failed in the last hour",
+                evaluation_periods=1,
+            )
 
     def _storage(self) -> None:
         spec = self.d.storage.bucket

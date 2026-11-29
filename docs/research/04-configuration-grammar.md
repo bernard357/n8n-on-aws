@@ -344,3 +344,21 @@ The JSON Schema is exported from the models (`n8n-on-aws schema > schema/v1.json
 | `auth.alb-*` | ALB listener rules: bypass list → forward; default → authenticate then forward | ALB Ingress annotations (`alb.ingress.kubernetes.io/auth-*`) |
 | `auth.cloudfront-cognito` | Lambda@Edge viewer-request function in the `<name>-edge` stack (us-east-1); Cognito pool and public client in `<name>-n8n`, which writes their IDs to an SSM parameter in us-east-1; one CloudFront behavior without the function per public path | same |
 | secrets | ECS `secrets:` from Secrets Manager | External Secrets Operator or Secrets Store CSI, via Pod Identity |
+
+## 4.6 Cross-region backup copies
+
+`backup.cross_region` needs `backup.kind: aws-backup` and a region other than the deployment's (rules `T19`). The deployment then gets a stack `<name>-backup-copy` in that region, with a KMS key (rotation on) and a backup vault. The daily rule of the backup plan copies each recovery point (Aurora or RDS, EFS) to that vault and keeps the copy for `backup.retention_days`. The n8n encryption-key secret that n8n-on-aws creates is replicated to the same region, encrypted with that key. An `existing` encryption key is not replicated by this tool, and `T19` warns about it: replicate that secret yourself (`aws secretsmanager replicate-secret-to-regions`).
+
+The vault, its key and its recovery points are retained when the stacks are deleted, like the encryption-key secret. `n8n-on-aws destroy` prints what remains. To remove it on purpose, delete the recovery points (`aws backup list-recovery-points-by-backup-vault`, then `aws backup delete-recovery-point`), then the vault (`aws backup delete-backup-vault`), then schedule the key for deletion and delete the replicated secret.
+
+### Restore runbook
+
+Use it when the deployment region is lost or its vault is gone. Every step runs in the `cross_region` region, and the CDK must be bootstrapped there.
+
+1. Find the latest recovery point of the database: `aws backup list-recovery-points-by-backup-vault --backup-vault-name <vault> --region <cross_region>`.
+2. Start the restore job in that region (`aws backup start-restore-job`) into a subnet group and security group of a VPC there. For Aurora and RDS, restore a cluster or instance; for EFS, restore a file system.
+3. Check that the replicated secret `<name>/n8n-encryption-key` exists in that region and that its value is the key of the lost deployment. n8n cannot read its stored credentials with any other key.
+4. Deploy n8n against the restored resources: set `aws.region` to the new region, `database.kind: external` with the restored endpoint and its credentials secret, and `n8n.encryption_key: {kind: existing, secret: <name>/n8n-encryption-key}`. `T19` does not apply, because `backup.cross_region` is left out.
+5. Open n8n, check a workflow and a credential, then re-point DNS.
+
+The copy is a recovery point, so the restore returns the data of the last completed copy, at most one day old with the daily schedule.

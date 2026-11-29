@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../schema/n8n-on-aws.v1.json
+# Daily AWS Backup of the database and the files, copied to a vault in another region,
+# with the n8n encryption-key secret replicated there. See 4.6 in the grammar doc.
+#   n8n-on-aws deploy -f fixtures/configuration/backup-cross-region.yaml --dry-run
+apiVersion: n8n-on-aws/v1
+name: n8n-backup-copy
+aws:
+  region: eu-west-1
+n8n:
+  license:
+    usage: {purpose: internal-business, accept_sustainable_use_license: true}
+backup:
+  kind: aws-backup
+  retention_days: 14
+  cross_region: eu-central-1

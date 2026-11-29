@@ -428,6 +428,11 @@ def estimate(d: Deployment, plan: Plan) -> Estimate:
         result.notes.append(
             "AWS Backup storage beyond the database size is not counted"
         )
+        if d.backup.cross_region:
+            result.notes.append(
+                f"cross-region backup copies to {d.backup.cross_region}: transfer and "
+                "the second vault's storage are not counted"
+            )
 
     # ----------------------------------------------------------- security
     secrets = 0

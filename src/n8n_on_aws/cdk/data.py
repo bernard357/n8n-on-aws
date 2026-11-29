@@ -17,6 +17,7 @@ from aws_cdk import aws_secretsmanager as secretsmanager
 from constructs import Construct
 
 from ..config.models import Deployment
+from .backup_copy import BackupCopyStack
 from .helpers import aurora_version, import_secret, postgres_version
 from .network import NetworkStack
 
@@ -34,6 +35,7 @@ class DataStack(cdk.Stack):
     queue_name: str
     queue_construct: cdk.CfnResource | None
     file_system: efs.FileSystem | None
+    backup_plan: backup.BackupPlan | None
     access_point: efs.AccessPoint | None
     bucket: s3.IBucket | None
     encryption_key: secretsmanager.ISecret
@@ -45,11 +47,14 @@ class DataStack(cdk.Stack):
         construct_id: str,
         d: Deployment,
         network: NetworkStack,
+        backup_copy: BackupCopyStack | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
         self.d = d
         self.network = network
+        self.backup_copy = backup_copy
+        self.backup_plan = None
         self.dev = d.environment == "dev"
         self._kms()
         self._secrets()
@@ -97,6 +102,11 @@ class DataStack(cdk.Stack):
                 encryption_key=self.kms_key,
             )
             secret.apply_removal_policy(cdk.RemovalPolicy.RETAIN)
+            if self.backup_copy is not None:
+                # a restored database is useless without this key
+                secret.add_replica_region(
+                    self.backup_copy.region, self.backup_copy.kms_key
+                )
             self.encryption_key = secret
         self.runners_token = secretsmanager.Secret(
             self,
@@ -378,13 +388,26 @@ class DataStack(cdk.Stack):
         if not resources:
             return
         plan = backup.BackupPlan(self, "Backup", backup_plan_name=f"{d.name}-backup")
+        retention = cdk.Duration.days(d.backup.retention_days)
+        copies = (
+            [
+                backup.BackupPlanCopyActionProps(
+                    destination_backup_vault=self.backup_copy.vault,
+                    delete_after=retention,
+                )
+            ]
+            if self.backup_copy is not None
+            else None
+        )
         plan.add_rule(
             backup.BackupPlanRule(
                 rule_name="daily",
-                delete_after=cdk.Duration.days(d.backup.retention_days),
+                delete_after=retention,
                 schedule_expression=events.Schedule.cron(hour="3", minute="0"),
+                copy_actions=copies,
             )
         )
+        self.backup_plan = plan
         plan.add_selection("Data", resources=resources)
 
 

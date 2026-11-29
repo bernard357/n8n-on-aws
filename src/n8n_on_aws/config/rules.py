@@ -853,6 +853,50 @@ def finops_waf(d: Deployment) -> Iterator[Finding]:
 
 
 @rule
+def backup_cross_region(d: Deployment) -> Iterator[Finding]:
+    spec = d.backup
+    if spec.cross_region is None:
+        return
+    path = "backup.cross_region"
+    if spec.kind != "aws-backup":
+        yield _error(
+            "T19",
+            path,
+            "recovery points are copied by AWS Backup, which is not enabled",
+            "set backup.kind: aws-backup, or remove cross_region",
+        )
+    if d.aws.region is not None and spec.cross_region == d.aws.region:
+        yield _error(
+            "T19",
+            path,
+            f"{spec.cross_region} is the region of the deployment, so the copy "
+            "protects nothing against a regional outage",
+            "pick another region",
+        )
+    if d.n8n.encryption_key.kind == "existing":
+        yield _warn(
+            "T19",
+            "n8n.encryption_key",
+            "an existing encryption key secret is not replicated by this tool, and a "
+            "restored database is useless without it",
+            f"replicate {d.n8n.encryption_key.secret} to {spec.cross_region} yourself "
+            "(aws secretsmanager replicate-secret-to-regions)",
+        )
+
+
+@rule
+def finops_backup_copy(d: Deployment) -> Iterator[Finding]:
+    if d.backup.cross_region is not None and d.backup.kind == "aws-backup":
+        yield _info(
+            "F11",
+            "backup.cross_region",
+            "each copy is billed as cross-region data transfer, and the second vault "
+            "stores a full copy for the whole retention; the replicated secret costs "
+            "$0.40/month",
+        )
+
+
+@rule
 def finops_dashboard(d: Deployment) -> Iterator[Finding]:
     if d.observability.dashboard.enabled:
         yield _info(
