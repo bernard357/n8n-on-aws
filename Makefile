@@ -9,6 +9,8 @@ help:
 	@echo "$$ make schema    - Export the JSON Schema of the configuration file"
 	@echo "$$ make prices    - Refresh the price table from the AWS Price List API"
 	@echo "$$ make build     - Build the wheel and sdist with uv"
+	@echo "$$ make rebase    - Rebase local commits onto main on the git remote"
+	@echo "$$ make push      - Rebase, then push"
 	@echo "$$ make clean     - Remove build artifacts and caches"
 
 .ONESHELL:
@@ -60,9 +62,13 @@ prices:
 
 build:
 	uv build
+rebase:
+	git pull --rebase origin main
+push: rebase
+	git push
 
 clean:
 	rm -rf dist build htmlcov .coverage .pytest_cache .mypy_cache .ruff_cache cdk.out
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
 
-.PHONY: help setup check-prerequisites setup-python lint lint-python lint-markdown format test coverage validate schema build clean
+.PHONY: help setup check-prerequisites setup-python lint lint-python lint-markdown format test coverage validate schema build rebase push clean

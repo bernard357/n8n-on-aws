@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- `make rebase` and `make push` (#17): rebase onto `main` on the remote, then push, as in the
+  sibling projects
 - CloudFront in front of EKS (#11):
   - `ingress.kind: cloudfront` with `origin: alb` and the `cloudfront-cognito` wall now
     synthesize on EKS: the controller's ALB is internal, admits only CloudFront's prefix list,

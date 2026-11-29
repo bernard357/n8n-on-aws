@@ -14,6 +14,8 @@ restating them.
 - `make validate`: validate every file in `fixtures/configuration/`
 - `make schema`: regenerate `schema/n8n-on-aws.v1.json` after changing the models
 - `make build`: build the wheel and sdist (version from the git tag via hatch-vcs)
+- `make rebase`: rebase local commits onto `main` on the git remote
+- `make push`: rebase, then push
 
 ## How to implement changes
 
