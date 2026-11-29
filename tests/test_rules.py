@@ -450,3 +450,12 @@ def test_telemetry_is_off_unless_asked() -> None:
         build_plan(chatty.deployment).roles[0].env["N8N_DIAGNOSTICS_ENABLED"] == "true"
     )
     assert "n8n.telemetry" in {f.path for f in chatty.findings if f.level == "info"}
+
+
+def test_t22_memory_under_the_floor_warns() -> None:
+    low = check({"topology": {"main": {"cpu": 256, "memory": 512}}})
+    assert "T22" in codes(low, "warning")
+    assert "T22" not in codes(
+        check({"topology": {"main": {"cpu": 512, "memory": 1024}}}), "warning"
+    )
+    assert "T22" not in codes(check(), "warning")

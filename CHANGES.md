@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Bigger default tasks, to avoid out-of-memory kills (#6): n8n 2.37.1 and its runner were killed
+  (exit 137, restart loop) in the `nano` size of 0.25 vCPU / 0.5 GiB. `nano` now gets 0.5 vCPU / 1 GiB,
+  `small` and the `main` and `webhook` defaults 0.5 vCPU / 2 GiB, which adds about $0.70 a month to
+  `nano` and $2.60 to `small`. New `T22` warning for a role under 1 GiB
 - n8n on EKS with the official Helm chart, `runtime.platform: eks` (#11):
   - a `<name>-n8n` stack of its own replaces the ECS service stack; network and data stacks are
     shared. The chart is pinned (`runtime.eks.chart.version`, `1.21.0`) and its values are

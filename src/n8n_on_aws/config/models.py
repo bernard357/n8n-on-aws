@@ -138,14 +138,14 @@ class N8n(Strict):
 class Main(Strict):
     replicas: int = Field(1, ge=1, le=10)
     cpu: int = Field(512, description="CPU units (1024 = 1 vCPU)")
-    memory: int = Field(1024, description="MiB")
+    memory: int = Field(2048, description="MiB")
 
 
 class Webhook(Strict):
     min: int = Field(1, ge=1)
     max: int = Field(4, ge=1)
     cpu: int = 512
-    memory: int = 1024
+    memory: int = 2048
     scale_on_cpu: int = Field(60, ge=10, le=95)
 
     @model_validator(mode="after")

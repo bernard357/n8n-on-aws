@@ -8,7 +8,7 @@ at the first problem.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -51,6 +51,10 @@ def _warn(code: str, path: str, message: str, hint: str | None = None) -> Findin
 
 def _info(code: str, path: str, message: str, hint: str | None = None) -> Finding:
     return Finding(level="info", code=code, path=path, message=message, hint=hint)
+
+
+# Smallest task memory in which n8n 2.x and its runner sidecar stay up when idle.
+MEMORY_FLOOR_MIB = 1024
 
 
 # Valid Fargate CPU (units) → memory (MiB) pairs.
@@ -445,6 +449,26 @@ def storage_bucket(d: Deployment) -> Iterator[Finding]:
             "S3 data or an exchange prefix needs a bucket",
             "use {kind: create} or {kind: existing, name: ...}",
         )
+
+
+@rule
+def memory_floor(d: Deployment) -> Iterator[Finding]:
+    t = d.topology
+    roles: list[tuple[str, Any]] = [("main", t.main)]
+    if d.is_queued:
+        roles.append(("workers", t.workers))
+    if t.mode in ("split", "multi-main"):
+        roles.append(("webhook", t.webhook))
+    for name, size in roles:
+        if size.memory < MEMORY_FLOOR_MIB:
+            yield _warn(
+                "T22",
+                f"topology.{name}.memory",
+                f"{size.memory} MiB is under the {MEMORY_FLOOR_MIB} MiB that n8n and "
+                "its task runner need together; the task is killed for memory "
+                "(exit 137) and restarts in a loop",
+                f"use at least {MEMORY_FLOOR_MIB} MiB (cpu 512)",
+            )
 
 
 @rule

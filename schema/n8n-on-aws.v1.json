@@ -1642,7 +1642,7 @@
           "type": "integer"
         },
         "memory": {
-          "default": 1024,
+          "default": 2048,
           "description": "MiB",
           "title": "Memory",
           "type": "integer"
@@ -2536,7 +2536,7 @@
           "type": "integer"
         },
         "memory": {
-          "default": 1024,
+          "default": 2048,
           "title": "Memory",
           "type": "integer"
         },

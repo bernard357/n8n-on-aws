@@ -26,8 +26,8 @@ A profile only sets defaults; any explicit key wins.
 | | `nano` | `small` (default) | `medium` | `large` | `xlarge` |
 |---|---|---|---|---|---|
 | topology | single | single | queue | split | multi-main |
-| main (vCPU / GiB) | 0.25 / 0.5 | 0.5 / 1 | 1 / 2 | 1 / 2 | 2 / 4 × 2 |
-| webhook | — | — | — | 1..4 × 0.5 / 1 | 2..10 × 1 / 2 |
+| main (vCPU / GiB) | 0.5 / 1 | 0.5 / 2 | 1 / 2 | 1 / 2 | 2 / 4 × 2 |
+| webhook | — | — | — | 1..4 × 0.5 / 2 | 2..10 × 1 / 2 |
 | workers | — | — | 1..4 × 1 / 2 | 2..10 × 1 / 2 | 4..40 × 2 / 4 |
 | database | sqlite (EFS) | aurora-serverless 0.5–2 ACU | aurora-serverless 0.5–8 | aurora-serverless 2–16, 1 reader | aurora r7g.large × 2 |
 | queue | none | none | elasticache-serverless | elasticache-serverless | elasticache r7g, 1 replica |
@@ -35,6 +35,8 @@ A profile only sets defaults; any explicit key wins.
 | nat | none | none | single | per-az | per-az |
 | capacity | fargate-spot | fargate | fargate (workers spot) | fargate (workers spot) | fargate |
 | indicative cost* | ~$15–25 | ~$60–90 | ~$150–250 | ~$400–700 | $1,500+ |
+
+Memory is sized for n8n and its task runner sidecar, which share the task: a smaller task is killed for memory (exit 137) and restarts in a loop. `T22` warns under 1 GiB.
 
 \*Ballpark figures for eu-west-1 at low traffic, dominated by NAT, ALB and database minimums. These are
 to be calibrated with the AWS Pricing API in `plan --cost`.

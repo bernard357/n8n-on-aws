@@ -12,7 +12,7 @@ from typing import Any
 
 PROFILES: dict[str, dict[str, Any]] = {
     "nano": {
-        "topology": {"mode": "single", "main": {"cpu": 256, "memory": 512}},
+        "topology": {"mode": "single", "main": {"cpu": 512, "memory": 1024}},
         "runtime": {"ecs": {"capacity": "fargate-spot"}},
         "network": {"vpc": {"kind": "create", "nat": "none"}},
         "ingress": {"kind": "cloudfront", "cloudfront": {"origin": "task"}},
@@ -20,7 +20,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "observability": {"dashboard": {"enabled": False}},
     },
     "small": {
-        "topology": {"mode": "single", "main": {"cpu": 512, "memory": 1024}},
+        "topology": {"mode": "single", "main": {"cpu": 512, "memory": 2048}},
         "network": {"vpc": {"kind": "create", "nat": "none"}},
         "ingress": {"kind": "cloudfront", "cloudfront": {"origin": "task"}},
         "database": {"kind": "aurora-serverless", "min_acu": 0.5, "max_acu": 2},
@@ -40,7 +40,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "topology": {
             "mode": "split",
             "main": {"cpu": 1024, "memory": 2048},
-            "webhook": {"min": 1, "max": 4, "cpu": 512, "memory": 1024},
+            "webhook": {"min": 1, "max": 4, "cpu": 512, "memory": 2048},
             "workers": {"min": 2, "max": 10, "cpu": 1024, "memory": 2048, "spot": True},
         },
         "network": {"vpc": {"kind": "create", "nat": "per-az"}},

@@ -32,7 +32,7 @@ def test_every_profile_resolves() -> None:
 def test_explicit_key_beats_profile() -> None:
     merged = apply_profile(merge(BASE, {"topology": {"main": {"cpu": 2048}}}))
     assert merged["topology"]["main"]["cpu"] == 2048
-    assert merged["topology"]["main"]["memory"] == 1024  # from the small profile
+    assert merged["topology"]["main"]["memory"] == 2048  # from the small profile
 
 
 def test_other_kind_replaces_profile_block() -> None:

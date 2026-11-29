@@ -23,8 +23,8 @@ from .conftest import FIXTURES, check
 
 # Pinned so that a price refresh or a model change shows up in review.
 EXPECTED = {
-    "minimal": (66.47, 68.97),
-    "nano": (3.00, 3.60),
+    "minimal": (69.07, 71.57),
+    "nano": (3.70, 4.31),
     "small-team": (88.19, 91.25),
     "queue-workers": (174.34, 186.70),
     "split-webhooks": (910.37, 993.47),
@@ -61,7 +61,7 @@ def test_fargate_line_follows_the_price_table() -> None:
     cost = _estimate({"aws": {"region": "eu-west-3"}})
     prices = price_table().regions["eu-west-3"]
     main = next(i for i in cost.items if i.item.startswith("Fargate main"))
-    hourly = 0.5 * prices["fargate_arm_vcpu_hour"] + 1 * prices["fargate_arm_gb_hour"]
+    hourly = 0.5 * prices["fargate_arm_vcpu_hour"] + 2 * prices["fargate_arm_gb_hour"]
     assert main.fixed == pytest.approx(hourly * HOURS)
 
 
@@ -153,7 +153,7 @@ def test_plan_prints_a_one_line_estimate_and_details_with_cost() -> None:
     path = str(FIXTURES / "minimal.yaml")
     out = io.StringIO()
     assert cli.main(["plan", "-f", path], out) == 0
-    assert "Estimate: about 69 USD a month (66 fixed)" in out.getvalue()
+    assert "Estimate: about 72 USD a month (69 fixed)" in out.getvalue()
     out = io.StringIO()
     assert cli.main(["plan", "-f", path, "--cost"], out) == 0
     text = out.getvalue()
