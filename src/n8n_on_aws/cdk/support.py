@@ -20,11 +20,38 @@ def _degraded(path: str, message: str) -> Finding:
     return Finding(level="warning", code="C2", path=path, message=message)
 
 
+def _eks_findings(d: Deployment) -> list[Finding]:
+    """What EKS does not cover yet."""
+    findings: list[Finding] = []
+    if d.ingress.kind == "cloudfront":
+        findings.append(
+            _not_yet("ingress.kind", "CloudFront in front of the EKS load balancer")
+        )
+    if d.auth.mode == "cloudfront-cognito":
+        findings.append(_not_yet("auth.mode", "the CloudFront login wall on EKS"))
+    if d.runtime.eks.keda == "none" and d.is_queued:
+        if d.topology.workers.scale_on == "queue-depth":
+            findings.append(
+                _degraded(
+                    "runtime.eks.keda",
+                    "without KEDA, workers scale on CPU instead of queue depth",
+                )
+            )
+    if d.observability.prometheus == "cloudwatch":
+        findings.append(
+            _degraded(
+                "observability.prometheus",
+                "n8n metrics are not published to CloudWatch on EKS; ignored",
+            )
+        )
+    return findings
+
+
 def synthesis_findings(d: Deployment) -> list[Finding]:
     """Findings that only matter when the deployment is turned into stacks."""
     findings: list[Finding] = []
     if d.runtime.platform == "eks":
-        findings.append(_not_yet("runtime.platform", "EKS"))
+        findings.extend(_eks_findings(d))
     if d.backup.kind == "aws-backup" and d.backup.cross_region:
         from .app import environment
 

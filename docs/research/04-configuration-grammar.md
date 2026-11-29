@@ -119,13 +119,14 @@ runtime:
       kind: create | existing = create
       name: str                                # existing
       version: str = "1.34"                    # create
-      compute: auto | managed-nodes | fargate = auto   # create; auto = EKS Auto Mode
+      compute: auto | managed-nodes = auto     # create; auto = EKS Auto Mode (fargate: T20)
       node_group: {instance_types: [str], min: int, max: int}  # managed-nodes
       admin_role_arns: [arn] = []
     namespace: str = n8n
-    chart: {repository: str = oci://ghcr.io/n8n-io/n8n-helm-chart/n8n, version: str?}
+    chart: {repository: str = oci://ghcr.io/n8n-io/n8n-helm-chart/n8n, version: str = 1.21.0}
     keda: install | existing | none = install
-    load_balancer_controller: install | existing = install
+    load_balancer_controller: install | existing = install   # existing cluster: existing (T21)
+    external_secrets: install | existing = install
 
 network:
   vpc:
@@ -338,12 +339,12 @@ The JSON Schema is exported from the models (`n8n-on-aws schema > schema/v1.json
 
 | Section | ECS | EKS |
 |---|---|---|
-| `topology.*` | one ECS service per role, task def with n8n + runners containers | Helm values: `main`, `webhook`, `worker` blocks; runner sidecars |
-| `workers.scale_on: queue-depth` | CloudWatch agent sidecar on main scrapes n8n's queue gauges into the `n8n-on-aws` namespace; step scaling out on waiting jobs (from zero workers), in when the jobs in flight fit on one worker less, plus a CPU policy that never scales in | KEDA `redis` scaler |
+| `topology.*` | one ECS service per role, task def with n8n + runners containers | Helm values: `main`, `webhookProcessor`, `worker` blocks; runner sidecars on workers (section 4.7) |
+| `workers.scale_on: queue-depth` | CloudWatch agent sidecar on main scrapes n8n's queue gauges into the `n8n-on-aws` namespace; step scaling out on waiting jobs (from zero workers), in when the jobs in flight fit on one worker less, plus a CPU policy that never scales in | KEDA `redis` scaler on the BullMQ waiting list `<prefix>:jobs:wait`, `target` jobs per worker; the prefix is `{n8n}` on ElastiCache Serverless and `bull` otherwise. With `keda: none`: the chart's HPA on CPU, and a `C2` warning |
 | `database`, `queue`, `storage.bucket` | shared `<name>-data` stack | same |
-| `auth.alb-*` | ALB listener rules: bypass list → forward; default → authenticate then forward | ALB Ingress annotations (`alb.ingress.kubernetes.io/auth-*`) |
-| `auth.cloudfront-cognito` | Lambda@Edge viewer-request function in the `<name>-edge` stack (us-east-1); Cognito pool and public client in `<name>-n8n`, which writes their IDs to an SSM parameter in us-east-1; one CloudFront behavior without the function per public path | same |
-| secrets | ECS `secrets:` from Secrets Manager | External Secrets Operator or Secrets Store CSI, via Pod Identity |
+| `auth.alb-*` | ALB listener rules: bypass list → forward; default → authenticate then forward | ALB Ingress annotations (`alb.ingress.kubernetes.io/auth-*`) on the editor paths; the public paths are Ingresses of their own without them (section 4.7) |
+| `auth.cloudfront-cognito` | Lambda@Edge viewer-request function in the `<name>-edge` stack (us-east-1); Cognito pool and public client in `<name>-n8n`, which writes their IDs to an SSM parameter in us-east-1; one CloudFront behavior without the function per public path | `C1` finding: not synthesized on EKS yet |
+| secrets | ECS `secrets:` from Secrets Manager | External Secrets Operator, reading Secrets Manager through Pod Identity (section 4.7) |
 
 ## 4.6 Cross-region backup copies
 
@@ -362,3 +363,19 @@ Use it when the deployment region is lost or its vault is gone. Every step runs 
 5. Open n8n, check a workflow and a credential, then re-point DNS.
 
 The copy is a recovery point, so the restore returns the data of the last completed copy, at most one day old with the daily schedule.
+
+## 4.7 EKS with the official Helm chart
+
+`runtime.platform: eks` replaces the ECS service stack with the `<name>-n8n` stack of `cdk/eks.py`. The network and data stacks stay as they are. The stack contains a cluster (or the lookup of one), the add-ons, the secrets plumbing, and one Helm release of the official n8n chart, pinned by `runtime.eks.chart.version`.
+
+**Chart, not generated manifests.** The values come from the same plan as ECS (`cdk/helm_values.py`): roles and sizes, environment, secrets, task runners, replicas. The chart renders the Kubernetes objects, so it follows n8n's own defaults. Settings the chart derives from a value (database host, Redis host, execution mode, public URLs) are given as values and not as variables, so the two never disagree. The chart is released weekly: the version is pinned, and the tests render the values against it with `helm template` when `helm` is available.
+
+**Cluster.** `kind: create` builds an EKS Auto Mode cluster, or a cluster with a managed node group (Graviton picks the arm64 image). `compute: fargate` is rejected (`T20`): the add-ons do not run well on Fargate pods. `admin_role_arns` get access entries. `kind: existing` looks the cluster up by name, adds an access entry for the role that runs `kubectl` and `helm`, and installs only what `keda` and `external_secrets` ask for. The AWS Load Balancer Controller is installed only on a cluster we create (`T21`); Auto Mode has it built in. The kubectl provider needs a public or VPC-reachable endpoint, and its layer (kubectl 1.35) supports clusters from 1.34 to 1.36.
+
+**Identity and secrets.** The `n8n` service account gets an EKS Pod Identity association with the S3 grants. External Secrets reads Secrets Manager through its own Pod Identity role, and writes one Kubernetes secret, `n8n-secrets`, which holds the encryption key, the database credentials, the runners token, the licence key and the Redis password. With `external_secrets: existing`, the operator is yours: its identity must read those secrets. One variable is set twice on purpose: with an external database, the chart sets `DB_POSTGRESDB_USER` as a plain value, and the secret value follows it and wins.
+
+**Workers.** With `keda: install` or `existing`, KEDA scales workers on the BullMQ waiting list in Redis. This is the signal of the ECS path through another door: ECS publishes n8n's queue gauges to CloudWatch with a sidecar, while on EKS KEDA reads the list itself. `observability.prometheus: cloudwatch` is ignored on EKS (`C2`).
+
+**Ingress.** The AWS Load Balancer Controller creates one internet-facing or internal ALB for all the Ingresses of the release, which share a group. The editor paths carry the login wall (`auth-*` annotations for `alb-cognito` or `alb-oidc`). The public paths of `PUBLIC_PATHS` are Ingresses without it, ordered before the editor, and `/metrics` answers 404. The ALB host name is not known when the stack is deployed: point `ingress.domain` at it with the `IngressHostnameCommand` output. `ingress.kind: cloudfront` and `auth.mode: cloudfront-cognito` are not synthesized on EKS yet (`C1`).
+
+**Teardown.** `destroy` removes the Helm release first, and waits: the controller deletes the ALB, its security groups and its network interfaces before the cluster and the VPC go. The ALB controller, KEDA and External Secrets depend on nothing that outlives the release, so they go after it.

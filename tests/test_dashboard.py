@@ -20,7 +20,7 @@ from n8n_on_aws.config import resolve
 
 from .conftest import FIXTURES, check
 
-# Every ECS sample; each synthesizes as is.
+# Every sample; each synthesizes as is.
 SAMPLES = [
     "minimal",
     "nano",
@@ -31,6 +31,8 @@ SAMPLES = [
     "existing-landing-zone",
     "ec2-capacity",
     "backup-cross-region",
+    "eks-new-cluster",
+    "eks-existing-cluster",
 ]
 
 

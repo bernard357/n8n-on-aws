@@ -23,6 +23,7 @@ from .edge import (
     needs_edge_auth,
     needs_edge_certificate,
 )
+from .eks import EksStack
 from .network import NetworkStack
 from .service import ServiceStack
 from .support import synthesis_findings
@@ -131,7 +132,8 @@ def build_app(
         cross_region_references=backup_copy is not None,
         description=description.format("data services"),
     )
-    service = ServiceStack(
+    stack_class = EksStack if d.runtime.platform == "eks" else ServiceStack
+    service = stack_class(
         app,
         f"{d.name}-n8n",
         d,

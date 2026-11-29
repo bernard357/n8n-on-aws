@@ -128,7 +128,7 @@ class DataStack(cdk.Stack):
         self.db_construct = None
         net = self.network
         if spec.kind == "external":
-            if spec.security_group_id:
+            if spec.security_group_id and d.runtime.platform == "ecs":
                 ec2.CfnSecurityGroupIngress(
                     self,
                     "ExternalDbIngress",
@@ -236,7 +236,7 @@ class DataStack(cdk.Stack):
         if not d.is_queued or spec.kind == "none":
             return
         if spec.kind == "external":
-            if spec.security_group_id:
+            if spec.security_group_id and d.runtime.platform == "ecs":
                 ec2.CfnSecurityGroupIngress(
                     self,
                     "ExternalRedisIngress",

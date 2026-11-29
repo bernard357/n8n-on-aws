@@ -416,8 +416,15 @@ def test_nat_instance() -> None:
     "extra, path",
     [
         (
-            {"runtime": {"platform": "eks"}, "ingress": {"kind": "alb", **DOMAIN}},
-            "runtime.platform",
+            {
+                "runtime": {"platform": "eks"},
+                "ingress": {
+                    "kind": "cloudfront",
+                    "cloudfront": {"origin": "alb"},
+                    **DOMAIN,
+                },
+            },
+            "ingress.kind",
         ),
     ],
 )
@@ -455,7 +462,10 @@ def test_cli_dry_run_writes_templates(tmp_path: Any) -> None:
 def test_cli_dry_run_refuses_deferred_features() -> None:
     out = io.StringIO()
     path = str(FIXTURES / "eks-new-cluster.yaml")
-    code = cli.main(["deploy", "-f", path, "--dry-run"], out)
+    sets = ["ingress.kind=cloudfront", "ingress.cloudfront.origin=alb"]
+    sets += ["auth.mode=none"]
+    args = ["deploy", "-f", path, "--dry-run"]
+    code = cli.main(args + [x for s in sets for x in ("--set", s)], out)
     assert code == 1
     assert "not synthesized yet" in out.getvalue()
 

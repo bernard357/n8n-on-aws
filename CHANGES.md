@@ -1,6 +1,25 @@
 # Changes
 
 ## Unreleased
+- n8n on EKS with the official Helm chart, `runtime.platform: eks` (#11):
+  - a `<name>-n8n` stack of its own replaces the ECS service stack; network and data stacks are
+    shared. The chart is pinned (`runtime.eks.chart.version`, `1.21.0`) and its values are
+    generated from the plan, so roles, sizes, environment, runners and secrets match ECS
+  - new cluster: EKS Auto Mode or a managed Graviton node group, access entries for
+    `admin_role_arns`; existing cluster: looked up by name, with an access entry for the
+    `kubectl` role, and add-ons installed only when asked
+  - KEDA scales workers on the BullMQ waiting list (`{n8n}:jobs:wait` on ElastiCache
+    Serverless); without KEDA, the chart's HPA on CPU with a `C2` warning
+  - External Secrets syncs Secrets Manager into one Kubernetes secret, and EKS Pod Identity
+    gives the `n8n` service account its S3 access; new option `runtime.eks.external_secrets`
+  - ALB through the controller: one group of Ingresses, the Cognito or OIDC wall on the editor
+    paths, public paths without it, `/metrics` answers 404
+  - the dashboard gains a Kubernetes section (pod and node metrics through Container Insights)
+    and the coverage check knows EKS clusters and node groups
+  - `T20` rejects `compute: fargate`, `T21` rejects `load_balancer_controller: install` on an
+    existing cluster; CloudFront in front of EKS stays a `C1` finding
+  - `init` offers EKS; the `C1` finding is gone for `eks-new-cluster` and `eks-existing-cluster`
+  - new dependency: `aws-cdk.lambda-layer-kubectl-v35`; `aws-cdk-lib` is now `>=2.277`
 - `n8n-on-aws overview`, one dashboard across the deployments of a region (#13):
   - deployments are found by the `n8n-on-aws:deployment` tag of their `<name>-n8n` stacks, with
     alarms, services, ingress and database read from the stack resources, so `prod` and `prod-eu`

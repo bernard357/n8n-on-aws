@@ -374,16 +374,10 @@
           "type": "string"
         },
         "version": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Version"
+          "default": "1.21.0",
+          "description": "Chart release; the chart ships weekly",
+          "title": "Version",
+          "type": "string"
         }
       },
       "title": "Chart",
@@ -832,6 +826,15 @@
             "existing"
           ],
           "title": "Load Balancer Controller",
+          "type": "string"
+        },
+        "external_secrets": {
+          "default": "install",
+          "enum": [
+            "install",
+            "existing"
+          ],
+          "title": "External Secrets",
           "type": "string"
         }
       },

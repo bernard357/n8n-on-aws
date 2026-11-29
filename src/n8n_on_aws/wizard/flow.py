@@ -299,7 +299,7 @@ class Flow:
                 ),
                 Choice(
                     value="eks",
-                    label="Amazon EKS: planned (#11), validates and plans only",
+                    label="Amazon EKS: the n8n Helm chart, new or existing cluster",
                 ),
             ],
             "ecs",
@@ -309,7 +309,7 @@ class Flow:
             return
         if platform != "eks":
             return
-        self.set("runtime.platform", "eks", "EKS is planned: validate and plan only")
+        self.set("runtime.platform", "eks", "n8n is installed with its Helm chart")
         region = self.data["aws"]["region"]
         clusters = self.lookups.eks_clusters(region)
         choices = [Choice(value="(create)", label="create a new cluster")] + [
@@ -326,6 +326,11 @@ class Flow:
                 "runtime.eks.cluster",
                 {"kind": "existing", "name": cluster},
                 "n8n is installed in this cluster",
+            )
+            self.set(
+                "runtime.eks.load_balancer_controller",
+                "existing",
+                "the cluster must run the AWS Load Balancer Controller",
             )
 
     def hosts(self) -> None:

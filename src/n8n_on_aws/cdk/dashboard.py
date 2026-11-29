@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote
 
 import aws_cdk as cdk
@@ -36,6 +36,7 @@ from .waf import Scope, rule_names
 
 if TYPE_CHECKING:
     from .data import DataStack
+    from .eks import EksStack
     from .network import NetworkStack
     from .service import ServiceStack
 
@@ -50,6 +51,8 @@ MONITORED_TYPES = frozenset(
         "AWS::EC2::NatGateway",
         "AWS::ECS::Service",
         "AWS::EFS::FileSystem",
+        "AWS::EKS::Cluster",
+        "AWS::EKS::Nodegroup",
         "AWS::ElastiCache::ReplicationGroup",
         "AWS::ElastiCache::ServerlessCache",
         "AWS::ElasticLoadBalancingV2::LoadBalancer",
@@ -69,11 +72,13 @@ FRAMEWORK_MARKERS = (
     "/framework-onEvent",  # custom resource Provider framework
     "LogRetention",
     "Custom::CrossRegionExport",  # cross-region references (writer and reader)
+    "KubectlProvider",  # runs kubectl and helm at deployment
+    "@aws-cdk--aws-eks",  # CDK's EKS helpers (handlers, providers)
 )
 
 # Section order on the dashboard.
 HEADER, HEALTH, INGRESS, FIREWALL, LOGIN = 0, 10, 20, 21, 22
-JOBS, ROLES, HOSTS, PROCESS = 25, 30, 31, 33
+JOBS, ROLES, HOSTS, KUBERNETES, PROCESS = 25, 30, 31, 32, 33
 RUNNERS, LOGS = 35, 40
 DATABASE, QUEUE, FILES, BACKUPS, STORAGE = 50, 60, 70, 75, 80
 NETWORK, GLUE, COST = 90, 100, 110
@@ -117,13 +122,15 @@ class DashboardBuilder:
         plan: Plan,
         network: NetworkStack,
         data: DataStack,
-        service: ServiceStack,
+        service: ServiceStack | EksStack,
     ) -> None:
         self.d = d
         self.plan = plan
         self.network = network
         self.data = data
-        self.service = service
+        # The ECS sections only run on ECS, the Kubernetes section only on EKS.
+        self.service = cast("ServiceStack", service)
+        self.kubernetes = cast("EksStack", service)
         self.region = service.region
         self.period = cdk.Duration.minutes(d.observability.dashboard.period_minutes)
         self.sections: list[_Section] = []
@@ -207,16 +214,19 @@ class DashboardBuilder:
         self._files()
         self._backups()
         self._storage()
-        self._ingress()
-        self._firewall()
-        self._login()
-        self._jobs()
-        self._roles()
-        self._hosts()
-        self._process()
-        self._runners()
-        self._logs()
-        self._glue()
+        if self.d.runtime.platform == "eks":
+            self._kubernetes()
+        else:
+            self._ingress()
+            self._firewall()
+            self._login()
+            self._jobs()
+            self._roles()
+            self._hosts()
+            self._process()
+            self._runners()
+            self._logs()
+            self._glue()
         self._cost()
         self._notify()
         self._health()
@@ -266,13 +276,16 @@ class DashboardBuilder:
         d, plan, svc = self.d, self.plan, self.service
         # The console wants the literal name, double-encoded; the token would not do.
         log_group = quote(quote(f"/n8n-on-aws/{d.name}", safe=""), safe="")
-        cluster = self.console(f"ecs/v2/clusters/{svc.cluster.cluster_name}/services")
-        links = [
-            f"[Open n8n]({svc.url})",
-            f"[Logs]({self.console('cloudwatch/home')}"
-            f"#logsV2:log-groups/log-group/{log_group.replace('%', '$')})",
-            f"[ECS cluster]({cluster})",
-        ]
+        name = svc.cluster.cluster_name
+        links = [f"[Open n8n]({svc.url})"]
+        if d.runtime.platform == "eks":
+            links.append(f"[EKS cluster]({self.console(f'eks/clusters/{name}')})")
+        else:
+            links += [
+                f"[Logs]({self.console('cloudwatch/home')}"
+                f"#logsV2:log-groups/log-group/{log_group.replace('%', '$')})",
+                f"[ECS cluster]({self.console(f'ecs/v2/clusters/{name}/services')})",
+            ]
         if self.data.db_construct is not None:
             links.append(f"[Database]({self.console('rds/home')}#databases:)")
         purpose = f" ({plan.purpose})" if plan.purpose else ""
@@ -309,7 +322,9 @@ class DashboardBuilder:
             d.observability.container_insights
             and d.runtime.ecs.cluster.kind == "create"
         )
-        if insights:
+        if d.runtime.platform == "eks":
+            pass
+        elif insights:
             specs = []
             for role in self.plan.roles:
                 service = svc.services[role.name]
@@ -897,6 +912,77 @@ class DashboardBuilder:
                 )
             ],
         )
+
+    def _kubernetes(self) -> None:
+        """Pods and nodes of the cluster, from Container Insights."""
+        d, svc = self.d, self.kubernetes
+        name = svc.cluster.cluster_name
+        namespace = d.runtime.eks.namespace
+        covers: list[IConstruct] = [svc.created] if svc.created is not None else []
+        covers += svc.nodes
+        if not svc.insights:
+            reason = (
+                "set `observability.container_insights: true` to install it"
+                if d.runtime.eks.cluster.kind == "create"
+                else "enable it on the cluster, which this deployment does not own"
+            )
+            self.add(
+                KUBERNETES,
+                "Kubernetes",
+                [[_text(f"Pod and node metrics need Container Insights: {reason}.")]],
+                covers=covers,
+            )
+            return
+
+        def pods(metric: str, label: str) -> cloudwatch.IMetric:
+            query = (
+                "{ContainerInsights,ClusterName,Namespace,PodName} "
+                f'MetricName="{metric}" ClusterName="{name}" '
+                f'Namespace="{namespace}"'
+            )
+            return cloudwatch.MathExpression(
+                expression=f"SEARCH('{query}', 'Average', {self.period.to_seconds()})",
+                label=label,
+                period=self.period,
+            )
+
+        def cluster(metric: str, label: str, statistic: str = "Average") -> Any:
+            return cloudwatch.Metric(
+                namespace="ContainerInsights",
+                metric_name=metric,
+                dimensions_map={"ClusterName": name},
+                statistic=statistic,
+                label=label,
+            )
+
+        rows = [
+            self.graphs(
+                [
+                    ("Pod CPU (% of the node)", [pods("pod_cpu_utilization", "")]),
+                    (
+                        "Pod memory (% of the node)",
+                        [pods("pod_memory_utilization", "")],
+                    ),
+                    (
+                        "Container restarts",
+                        [pods("pod_number_of_container_restarts", "")],
+                    ),
+                ]
+            ),
+            self.graphs(
+                [
+                    ("Nodes", [cluster("cluster_node_count", "nodes")]),
+                    (
+                        "Node CPU and memory (%)",
+                        [
+                            cluster("node_cpu_utilization", "cpu"),
+                            cluster("node_memory_utilization", "memory"),
+                        ],
+                    ),
+                ]
+            ),
+        ]
+        self.add(KUBERNETES, "Kubernetes", rows, covers=covers)
 
     def _logs(self) -> None:
         svc = self.service

@@ -183,6 +183,21 @@ def test_eks_needs_a_domain_an_alb_and_a_nat() -> None:
     assert "use_domain" not in ask.asked and "ingress" not in ask.asked
 
 
+def test_an_existing_cluster_must_run_the_load_balancer_controller() -> None:
+    draft, _ = run(
+        {
+            **COMMUNITY,
+            "platform": "eks",
+            "eks_cluster.text": "platform-prod",
+            "zone.text": "example.com",
+        }
+    )
+    d = draft.result.deployment
+    assert d is not None
+    assert d.runtime.eks.cluster.kind == "existing"
+    assert d.runtime.eks.load_balancer_controller == "existing"
+
+
 def test_ec2_hosts_get_a_nat_and_the_alb_origin() -> None:
     draft, ask = run({**COMMUNITY, "platform": "ecs-ec2", "instance_type": "r7g.large"})
     d = draft.result.deployment

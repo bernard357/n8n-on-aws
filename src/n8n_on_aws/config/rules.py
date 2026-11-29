@@ -460,6 +460,30 @@ def eks_egress(d: Deployment) -> Iterator[Finding]:
 
 
 @rule
+def eks_cluster_shape(d: Deployment) -> Iterator[Finding]:
+    if d.runtime.platform != "eks":
+        return
+    cluster = d.runtime.eks.cluster
+    if cluster.kind == "create" and cluster.compute == "fargate":
+        yield _error(
+            "T20",
+            "runtime.eks.cluster.compute",
+            "Fargate pods cannot run the add-ons n8n needs on EKS",
+            "use compute: auto or managed-nodes",
+        )
+    if (
+        cluster.kind == "existing"
+        and d.runtime.eks.load_balancer_controller == "install"
+    ):
+        yield _error(
+            "T21",
+            "runtime.eks.load_balancer_controller",
+            "the AWS Load Balancer Controller is installed only on a cluster we create",
+            "use load_balancer_controller: existing, and install it yourself",
+        )
+
+
+@rule
 def version_pinning(d: Deployment) -> Iterator[Finding]:
     version = lic.parse_version(d.n8n.version)
     if version is None:

@@ -260,7 +260,7 @@ EksCluster = Annotated[
 
 class Chart(Strict):
     repository: str = "oci://ghcr.io/n8n-io/n8n-helm-chart/n8n"
-    version: str | None = None
+    version: str = Field("1.21.0", description="Chart release; the chart ships weekly")
 
 
 class Eks(Strict):
@@ -269,6 +269,7 @@ class Eks(Strict):
     chart: Chart = Field(default_factory=Chart)
     keda: Literal["install", "existing", "none"] = "install"
     load_balancer_controller: Literal["install", "existing"] = "install"
+    external_secrets: Literal["install", "existing"] = "install"
 
 
 class Runtime(Strict):

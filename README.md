@@ -114,7 +114,7 @@ the AWS building blocks that run them.
 | New to n8n on AWS, small or medium workload, cost-sensitive | `runtime.platform: ecs` on Fargate, `ingress.kind: cloudfront` | ✅ |
 | Handling many webhooks or a steady execution load | ECS on Fargate, `topology.mode: queue` or `split`, workers on Spot | ✅ |
 | Holding Savings Plans or Reserved Instances, steady load, or needing more memory per vCPU | ECS on EC2 hosts (`runtime.ecs.capacity: ec2`), Graviton by default, workers on Spot hosts | ✅ |
-| Already running Kubernetes (Helm, GitOps, policies) | `runtime.platform: eks` | planned [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
+| Already running Kubernetes (Helm, GitOps, policies) | `runtime.platform: eks`, the official n8n Helm chart on a new or an existing cluster | synthesized, smoke test pending [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
 
 ## Sample configurations
 
@@ -153,9 +153,9 @@ The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
 | Cost estimate in `plan`, `max_monthly_usd` guard | ✅ [#8](https://github.com/bernard357/n8n-on-aws/issues/8) |
 | `n8n-on-aws init` assistant | ✅ [#9](https://github.com/bernard357/n8n-on-aws/issues/9) |
 | ECS on EC2 capacity (Auto Scaling groups, Spot hosts for workers) | synthesized, smoke test pending [#10](https://github.com/bernard357/n8n-on-aws/issues/10) |
-| EKS with the official Helm chart | planned [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
+| EKS with the official Helm chart (Auto Mode or managed nodes, KEDA, External Secrets, Pod Identity, ALB with Cognito or OIDC) | synthesized, smoke test pending; CloudFront in front of EKS is not synthesized [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
 | Cross-region backup copies | synthesized, smoke test pending [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
 | Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
 | CloudWatch Application Signals (spike) | planned [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
 
-The EKS samples validate and plan, but synthesis stops with a `C1` finding until EKS lands.
+On EKS the load balancer is created by the AWS Load Balancer Controller, so its host name is known only after deployment: point `ingress.domain` at it with the `IngressHostnameCommand` output of the `<name>-n8n` stack.
