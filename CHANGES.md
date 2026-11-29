@@ -44,6 +44,7 @@
   - the dashboard has a Backups section (backup and copy jobs) and alarms on failed jobs
   - `destroy` says what stays in the copy region and how to remove it; the restore runbook is in
     4.6 of the grammar doc
+  - `cleanup` also clears the helper log groups in the copy region; `plan` lists the copy stack
   - new sample `backup-cross-region.yaml`
 - ECS on EC2 capacity, `runtime.ecs.capacity: ec2` (#10):
   - an Auto Scaling group of ECS-optimized Amazon Linux 2023 hosts (arm64 by default) with

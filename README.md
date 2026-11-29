@@ -154,7 +154,7 @@ The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
 | `n8n-on-aws init` assistant | ✅ [#9](https://github.com/bernard357/n8n-on-aws/issues/9) |
 | ECS on EC2 capacity (Auto Scaling groups, Spot hosts for workers) | ✅ [#10](https://github.com/bernard357/n8n-on-aws/issues/10) |
 | EKS with the official Helm chart (Auto Mode or managed nodes, KEDA, External Secrets, Pod Identity, ALB with Cognito or OIDC) | synthesized, smoke test pending; CloudFront in front of EKS is not synthesized [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
-| Cross-region backup copies | synthesized, smoke test pending [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
+| Cross-region backup copies | copy and key replication smoke-tested; nightly rule and restore to check [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
 | Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
 | CloudWatch Application Signals (spike) | planned [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
 

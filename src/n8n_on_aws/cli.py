@@ -357,6 +357,13 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
             file=out,
         )
         spec = result.deployment.backup
+        if spec.kind == "aws-backup":
+            print(
+                "note: the vault of the backup plan stays when it holds recovery "
+                "points; list it with aws backup list-backup-vaults, then delete its "
+                "recovery points and the vault when you no longer need them",
+                file=out,
+            )
         if spec.kind == "aws-backup" and spec.cross_region:
             name = result.deployment.name
             print(
@@ -404,8 +411,9 @@ def cmd_cleanup(args: argparse.Namespace, out: TextIO) -> int:
     """Delete what outlives ``destroy``: Lambda log groups and the edge function.
 
     CDK's helper functions (cross-region references, the default security group)
-    leave ``/aws/lambda/<name>-...`` log groups behind, and the Lambda@Edge login
-    wall is retained until AWS has removed its replicas.
+    leave ``/aws/lambda/<name>-...`` log groups behind, in the deployment region, in
+    us-east-1 and in the backup copy region. The Lambda@Edge login wall is retained
+    until AWS has removed its replicas.
     """
     result = _load(args, out)
     if result is None or result.deployment is None:
@@ -434,7 +442,10 @@ def cmd_cleanup(args: argparse.Namespace, out: TextIO) -> int:
             return EXIT_OK
     code = EXIT_OK
     region = environment(d).region or EDGE_REGION
-    for where in dict.fromkeys([region, EDGE_REGION]):
+    log_regions = [region, EDGE_REGION]
+    if d.backup.kind == "aws-backup" and d.backup.cross_region:
+        log_regions.append(d.backup.cross_region)
+    for where in dict.fromkeys(log_regions):
         listed = _aws(
             "logs",
             "describe-log-groups",

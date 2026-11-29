@@ -323,6 +323,8 @@ def build_plan(d: Deployment, findings: list[Finding] | None = None) -> Plan:
     stacks = [f"{d.name}-network", f"{d.name}-data", f"{d.name}-n8n"]
     if d.auth.mode == "cloudfront-cognito":
         stacks.append(f"{d.name}-edge (us-east-1)")
+    if d.backup.kind == "aws-backup" and d.backup.cross_region:
+        stacks.append(f"{d.name}-backup-copy ({d.backup.cross_region})")
 
     services: dict[str, str] = {"database": d.database.kind, "queue": d.queue.kind}
     services["binary data"] = d.binary_mode

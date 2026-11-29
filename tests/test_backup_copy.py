@@ -90,11 +90,15 @@ def test_synthesis_no_longer_ignores_the_copy() -> None:
     }
 
 
-def test_the_deployment_region_is_checked_at_synthesis_when_unset() -> None:
+def test_the_deployment_region_is_checked_at_synthesis_when_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("CDK_DEFAULT_REGION", "AWS_REGION", "AWS_DEFAULT_REGION"):
+        monkeypatch.delenv(name, raising=False)
     result = check({"backup": {"kind": "aws-backup", "cross_region": "eu-west-3"}})
     assert result.deployment is not None
     findings = synthesis_findings(result.deployment)
-    # eu-west-3 differs from the default region, so nothing is reported
+    # eu-west-3 differs from the fallback region, so nothing is reported
     assert not [f for f in findings if f.code == "T19"]
 
 
@@ -261,3 +265,37 @@ def test_destroy_names_what_it_retains(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "eu-central-1" in text
     assert "delete-recovery-point" in text
     assert "delete-backup-vault" in text
+    assert "vault of the backup plan" in text
+
+
+def test_destroy_is_quiet_about_vaults_without_backup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(cli.subprocess, "call", lambda command: 0)
+    out = io.StringIO()
+    path = str(FIXTURES / "minimal.yaml")
+    assert cli.main(["destroy", "-f", path, "--yes"], out) == 0
+    assert "vault" not in out.getvalue()
+
+
+def test_cleanup_clears_log_groups_in_the_copy_region(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **_: Any) -> Any:
+        calls.append(command)
+        stdout = (
+            "/aws/lambda/n8n-backup-copy-helper"
+            if "describe-log-groups" in command
+            else ""
+        )
+        return cli.subprocess.CompletedProcess(command, 0, stdout, "")
+
+    monkeypatch.setattr(cli.shutil, "which", lambda _: "/usr/bin/aws")
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    out = io.StringIO()
+    path = str(FIXTURES / "backup-cross-region.yaml")
+    assert cli.main(["cleanup", "-f", path, "--yes"], out) == 0
+    assert "in eu-central-1" in out.getvalue()
