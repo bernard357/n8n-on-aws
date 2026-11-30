@@ -11,6 +11,9 @@
   - `cleanup` deletes the ACM validation CNAMEs of a certificate the tool created
   - `cleanup --purge` deletes the retained encryption key secret and the database snapshots,
     after listing them
+  - smoke-tested as `n8n-s16` (production, Aurora Serverless, CloudFront, created certificate):
+    the hint, the prompt failure and `cleanup --purge` left no log group, secret, snapshot or DNS
+    record behind
 - `make rebase` and `make push` (#17): rebase onto `main` on the remote, then push, as in the
   sibling projects
 - CloudFront in front of EKS (#11):
