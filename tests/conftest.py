@@ -9,6 +9,7 @@ import pytest
 from n8n_on_aws.config import LoadResult, resolve
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "configuration"
+UNPROTECTED = "database.deletion_protection=false"
 
 BASE: dict[str, Any] = {
     "apiVersion": "n8n-on-aws/v1",

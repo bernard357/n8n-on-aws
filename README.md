@@ -46,7 +46,17 @@ region (`npx aws-cdk@2 bootstrap`, plus `us-east-1` when CloudFront needs a cert
 .venv/bin/n8n-on-aws deploy -f my-n8n.yaml
 .venv/bin/n8n-on-aws destroy -f my-n8n.yaml
 .venv/bin/n8n-on-aws cleanup -f my-n8n.yaml   # hours later, with cloudfront-cognito
+.venv/bin/n8n-on-aws cleanup -f my-n8n.yaml --purge   # also the retained secret and snapshots
 ```
+
+`destroy` stops with a hint when the managed database has deletion protection and the
+environment is not `dev`: set `environment: dev` or `database.deletion_protection: false`,
+deploy again, then destroy. `cleanup` deletes the log groups of the stacks and of CDK helper
+functions (deployment region, us-east-1 and the backup copy region, plus
+`/aws/containerinsights/<name>/` on EKS), the DNS validation record of a certificate the tool
+created, and the Lambda@Edge function. It asks first, and without a terminal it needs `--yes`.
+`--purge` lists then deletes the encryption key secret and the database snapshots, which
+makes backups unreadable.
 
 CDK assets live in the bootstrap stack (`CDKToolkit`). It is not removed by `destroy`.
 

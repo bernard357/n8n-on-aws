@@ -15,7 +15,7 @@ from n8n_on_aws import cli
 from n8n_on_aws.cdk import build_app, synthesis_findings
 from n8n_on_aws.config import load
 
-from .conftest import FIXTURES, check
+from .conftest import FIXTURES, UNPROTECTED, check
 
 DOMAIN = {
     "domain": "n8n.example.com",
@@ -466,7 +466,7 @@ def test_cli_deploy_runs_cdk(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "n8n_on_aws.cdk" in command[command.index("--app") + 1]
     assert "n8n.timezone=UTC" in command[command.index("--app") + 1]
     assert command[-2:] == ["--require-approval", "broadening"]
-    assert cli.main(["destroy", "-f", path, "--yes"], out) == 0
+    assert cli.main(["destroy", "-f", path, "--yes", "--set", UNPROTECTED], out) == 0
     assert calls[1][3] == "destroy" and calls[1][-1] == "--force"
 
 

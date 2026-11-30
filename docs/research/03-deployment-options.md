@@ -202,6 +202,14 @@ the cookie. `/webhook-test/*`, `/form-test/*` and `/mcp-test/*` stay protected, 
 - **Teardown:** AWS deletes Lambda@Edge replicas hours after the distribution stops using them,
   so the function is retained by `destroy`; `n8n-on-aws cleanup` deletes it later, with its log
   groups `/aws/lambda/us-east-1.<name>-edge-auth` in every region.
+- **Teardown of the rest:** `destroy` stops with a hint when the managed database has deletion
+  protection outside `environment: dev`, rather than disabling it. `cleanup` deletes the log
+  groups that start with a stack name (`<name>-network-`, `<name>-n8n-`, ...) or
+  `/aws/lambda/<name>-`, in the deployment region, us-east-1 and the backup copy region, and on
+  EKS `/aws/containerinsights/<name>/`. It deletes the ACM validation CNAMEs (value ending in
+  `acm-validations.aws.`) under the domain, only when `ingress.certificate.kind` is `create`.
+  `cleanup --purge` also deletes the retained encryption key secret and the database snapshots,
+  after listing them and asking.
 
 ### AWS WAF (ALB and CloudFront)
 

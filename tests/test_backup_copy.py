@@ -18,7 +18,7 @@ from n8n_on_aws.config import load
 from n8n_on_aws.finops.estimate import estimate
 from n8n_on_aws.plan import build_plan
 
-from .conftest import FIXTURES, check
+from .conftest import FIXTURES, UNPROTECTED, check
 
 COPY = {
     "aws": {"region": "eu-west-1"},
@@ -271,7 +271,15 @@ def test_destroy_names_what_it_retains(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     out = io.StringIO()
     code = cli.main(
-        ["destroy", "-f", str(FIXTURES / "backup-cross-region.yaml"), "--yes"], out=out
+        [
+            "destroy",
+            "-f",
+            str(FIXTURES / "backup-cross-region.yaml"),
+            "--yes",
+            "--set",
+            UNPROTECTED,
+        ],
+        out=out,
     )
     assert code == 0
     text = out.getvalue()
@@ -288,7 +296,7 @@ def test_destroy_is_quiet_about_vaults_without_backup(
     monkeypatch.setattr(cli.subprocess, "call", lambda command: 0)
     out = io.StringIO()
     path = str(FIXTURES / "minimal.yaml")
-    assert cli.main(["destroy", "-f", path, "--yes"], out) == 0
+    assert cli.main(["destroy", "-f", path, "--yes", "--set", UNPROTECTED], out) == 0
     assert "vault" not in out.getvalue()
 
 

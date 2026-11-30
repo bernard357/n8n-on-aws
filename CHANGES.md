@@ -1,6 +1,16 @@
 # Changes
 
 ## Unreleased
+- `destroy` and `cleanup` leave nothing behind (#16):
+  - `destroy` stops with a hint on a protected database outside `environment: dev`
+  - `cleanup` without `--yes` prints its question and fails without a terminal, instead of
+    blocking on `input()`
+  - `cleanup` matches the log groups of every stack (provider log groups included), in the
+    deployment region, us-east-1 and the backup copy region, and `/aws/containerinsights/<name>/`
+    on EKS
+  - `cleanup` deletes the ACM validation CNAMEs of a certificate the tool created
+  - `cleanup --purge` deletes the retained encryption key secret and the database snapshots,
+    after listing them
 - `make rebase` and `make push` (#17): rebase onto `main` on the remote, then push, as in the
   sibling projects
 - CloudFront in front of EKS (#11):

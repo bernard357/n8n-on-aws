@@ -331,6 +331,11 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
     if blocking:
         _print_findings(blocking, out)
         return EXIT_INVALID
+    if verb == "destroy":
+        hint = _protection_hint(result.deployment)
+        if hint:
+            print(hint, file=sys.stderr)
+            return EXIT_INVALID
     if shutil.which("npx") is None:
         print(
             "error: npx not found; install Node.js to run the CDK CLI", file=sys.stderr
@@ -407,13 +412,255 @@ def _aws(*arguments: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def cmd_cleanup(args: argparse.Namespace, out: TextIO) -> int:
-    """Delete what outlives ``destroy``: Lambda log groups and the edge function.
+_MANAGED_DATABASES = ("aurora-serverless", "aurora", "rds")
 
-    CDK's helper functions (cross-region references, the default security group)
-    leave ``/aws/lambda/<name>-...`` log groups behind, in the deployment region, in
-    us-east-1 and in the backup copy region. The Lambda@Edge login wall is retained
-    until AWS has removed its replicas.
+
+def _protection_hint(d: Deployment) -> str | None:
+    """Why ``destroy`` would stop on the database, or None when it will not."""
+    spec = d.database
+    if spec.kind not in _MANAGED_DATABASES:
+        return None
+    if d.environment == "dev" or not spec.deletion_protection:  # type: ignore[union-attr]
+        return None
+    return (
+        f"error: the database of {d.name} has deletion protection, so the data "
+        "stack cannot be deleted. Set `environment: dev` or "
+        "`database.deletion_protection: false`, run `deploy` again, then "
+        "`destroy`. Protection is not disabled for you, because it exists to "
+        "stop this."
+    )
+
+
+def _confirmed(question: str, args: argparse.Namespace, out: TextIO) -> bool | None:
+    """True when approved, False when declined, None without a way to ask."""
+    if args.yes:
+        return True
+    print(question, end="", file=out)
+    out.flush()
+    if not sys.stdin.isatty():
+        print("", file=out)
+        print(
+            "error: no terminal to answer the question; add --yes to approve",
+            file=sys.stderr,
+        )
+        return None
+    return input().strip().lower() in ("y", "yes")
+
+
+def _stack_prefixes(d: Deployment) -> list[str]:
+    """Log group prefixes of the stacks and of CDK's helper functions."""
+    prefixes = [f"/aws/lambda/{d.name}-"]
+    for stack in build_plan(d).stacks:
+        prefixes += [f"{stack}-", f"/aws/lambda/{stack}-"]
+    if d.runtime.platform == "eks":
+        prefixes.append(f"/aws/containerinsights/{d.name}/")
+    return list(dict.fromkeys(prefixes))
+
+
+def _delete_log_groups(d: Deployment, regions: list[str], out: TextIO) -> None:
+    for where in dict.fromkeys(regions):
+        groups: dict[str, None] = {}
+        for prefix in _stack_prefixes(d):
+            listed = _aws(
+                "logs",
+                "describe-log-groups",
+                "--region",
+                where,
+                "--log-group-name-prefix",
+                prefix,
+                "--query",
+                "logGroups[].logGroupName",
+                "--output",
+                "text",
+            )
+            groups.update(dict.fromkeys(listed.stdout.split()))
+        for group in groups:
+            if (
+                _aws(
+                    "logs",
+                    "delete-log-group",
+                    "--region",
+                    where,
+                    "--log-group-name",
+                    group,
+                ).returncode
+                == 0
+            ):
+                print(f"deleted log group {group} in {where}", file=out)
+
+
+def _zone_id(d: Deployment) -> str | None:
+    zone = d.ingress.hosted_zone
+    if zone.kind == "existing":
+        return zone.id
+    if zone.kind != "lookup":
+        return None
+    found = _aws(
+        "route53",
+        "list-hosted-zones-by-name",
+        "--dns-name",
+        zone.name,
+        "--max-items",
+        "1",
+        "--query",
+        "HostedZones[?Name=='" + zone.name.rstrip(".") + ".'].Id",
+        "--output",
+        "text",
+    )
+    ident = found.stdout.strip().rsplit("/", 1)[-1]
+    return ident or None
+
+
+def _validation_records(d: Deployment, zone: str) -> list[dict[str, object]]:
+    listed = _aws(
+        "route53",
+        "list-resource-record-sets",
+        "--hosted-zone-id",
+        zone,
+        "--query",
+        "ResourceRecordSets[?Type=='CNAME']",
+        "--output",
+        "json",
+    )
+    try:
+        records = json.loads(listed.stdout or "[]")
+    except ValueError:
+        return []
+    suffix = f"{d.ingress.domain}."
+    return [
+        r
+        for r in records
+        if str(r.get("Name", "")).endswith(suffix)
+        and any(
+            str(v.get("Value", "")).endswith("acm-validations.aws.")
+            for v in r.get("ResourceRecords", [])
+        )
+    ]
+
+
+def _delete_validation_records(d: Deployment, out: TextIO) -> None:
+    """Delete the CNAMEs that validated a certificate the tool created."""
+    if d.ingress.certificate.kind != "create" or not d.ingress.domain:
+        return
+    zone = _zone_id(d)
+    if zone is None:
+        return
+    for record in _validation_records(d, zone):
+        batch = {"Changes": [{"Action": "DELETE", "ResourceRecordSet": record}]}
+        done = _aws(
+            "route53",
+            "change-resource-record-sets",
+            "--hosted-zone-id",
+            zone,
+            "--change-batch",
+            json.dumps(batch),
+        )
+        if done.returncode == 0:
+            print(f"deleted DNS record {record['Name']}", file=out)
+        else:
+            print(f"error: {done.stderr.strip()}", file=sys.stderr)
+
+
+def _snapshots(d: Deployment, region: str) -> list[tuple[str, str]]:
+    """(kind, identifier) of the manual snapshots of the data stack."""
+    prefix = f"{d.name}-data-".lower()
+    found: list[tuple[str, str]] = []
+    for kind, verb, key in (
+        ("cluster", "describe-db-cluster-snapshots", "DBClusterSnapshots"),
+        ("instance", "describe-db-snapshots", "DBSnapshots"),
+    ):
+        listed = _aws(
+            "rds",
+            verb,
+            "--region",
+            region,
+            "--snapshot-type",
+            "manual",
+            "--query",
+            f"{key}[].{key[:-1]}Identifier",
+            "--output",
+            "text",
+        )
+        found += [(kind, i) for i in listed.stdout.split() if i.startswith(prefix)]
+    return found
+
+
+def _purge(d: Deployment, region: str, args: argparse.Namespace, out: TextIO) -> int:
+    """Delete the retained encryption key secret and database snapshots."""
+    secret = f"{d.name}/n8n-encryption-key"
+    secrets = d.n8n.encryption_key.kind != "existing"
+    copy = d.backup.cross_region if d.backup.kind == "aws-backup" else None
+    snapshots = _snapshots(d, region) if d.database.kind in _MANAGED_DATABASES else []
+    if not secrets and not snapshots:
+        print("nothing to purge", file=out)
+        return EXIT_OK
+    print("Purge deletes, with no way back:", file=out)
+    if secrets:
+        where = f", and its replica in {copy}" if copy else ""
+        print(f"  - secret {secret} in {region}{where}", file=out)
+    for _, ident in snapshots:
+        print(f"  - database snapshot {ident} in {region}", file=out)
+    print(
+        "Without the encryption key, backups and exports cannot be read again.",
+        file=out,
+    )
+    answer = _confirmed("Purge these? [y/N] ", args, out)
+    if answer is None:
+        return EXIT_USAGE
+    if not answer:
+        return EXIT_OK
+    code = EXIT_OK
+    if secrets:
+        if copy:
+            _aws(
+                "secretsmanager",
+                "remove-regions-from-replication",
+                "--region",
+                region,
+                "--secret-id",
+                secret,
+                "--remove-replica-regions",
+                copy,
+            )
+        done = _aws(
+            "secretsmanager",
+            "delete-secret",
+            "--region",
+            region,
+            "--secret-id",
+            secret,
+            "--force-delete-without-recovery",
+        )
+        if done.returncode == 0:
+            print(f"deleted secret {secret}", file=out)
+        elif "ResourceNotFoundException" in done.stderr:
+            print(f"secret {secret} is already gone", file=out)
+        else:
+            print(f"error: {done.stderr.strip()}", file=sys.stderr)
+            code = EXIT_INVALID
+    for kind, ident in snapshots:
+        verb, option = (
+            ("delete-db-cluster-snapshot", "--db-cluster-snapshot-identifier")
+            if kind == "cluster"
+            else ("delete-db-snapshot", "--db-snapshot-identifier")
+        )
+        done = _aws("rds", verb, "--region", region, option, ident)
+        if done.returncode == 0:
+            print(f"deleted snapshot {ident}", file=out)
+        else:
+            print(f"error: {done.stderr.strip()}", file=sys.stderr)
+            code = EXIT_INVALID
+    return code
+
+
+def cmd_cleanup(args: argparse.Namespace, out: TextIO) -> int:
+    """Delete what outlives ``destroy``.
+
+    That is the log groups of the stacks and of CDK's helper functions (in the
+    deployment region, in us-east-1 and in the backup copy region, plus the
+    Container Insights groups on EKS), the DNS validation record of a certificate
+    the tool created, and the Lambda@Edge login wall once AWS has removed its
+    replicas. ``--purge`` also deletes the retained secret and snapshots.
     """
     result = _load(args, out)
     if result is None or result.deployment is None:
@@ -429,48 +676,25 @@ def cmd_cleanup(args: argparse.Namespace, out: TextIO) -> int:
         return EXIT_USAGE
     edge = needs_edge_auth(d)
     name = edge_auth_function_name(d)
-    if not args.yes:
-        what = f"the Lambda@Edge function {name} (us-east-1) and its log groups, "
-        print(
-            f"Delete {what if edge else ''}and the /aws/lambda/{d.name}-* log groups "
-            "left by CDK helpers? [y/N] ",
-            end="",
-            file=out,
-        )
-        out.flush()
-        if input().strip().lower() not in ("y", "yes"):
-            return EXIT_OK
+    what = [f"the log groups of {d.name} left by CDK helpers and add-ons"]
+    if edge:
+        what.append(f"the Lambda@Edge function {name} (us-east-1)")
+    if d.ingress.certificate.kind == "create":
+        what.append("the certificate's DNS validation record")
+    answer = _confirmed(f"Delete {', '.join(what)}? [y/N] ", args, out)
+    if answer is None:
+        return EXIT_USAGE
+    if not answer:
+        return EXIT_OK
     code = EXIT_OK
     region = environment(d).region or EDGE_REGION
     log_regions = [region, EDGE_REGION]
     if d.backup.kind == "aws-backup" and d.backup.cross_region:
         log_regions.append(d.backup.cross_region)
-    for where in dict.fromkeys(log_regions):
-        listed = _aws(
-            "logs",
-            "describe-log-groups",
-            "--region",
-            where,
-            "--log-group-name-prefix",
-            f"/aws/lambda/{d.name}-",
-            "--query",
-            "logGroups[].logGroupName",
-            "--output",
-            "text",
-        )
-        for group in listed.stdout.split():
-            if (
-                _aws(
-                    "logs",
-                    "delete-log-group",
-                    "--region",
-                    where,
-                    "--log-group-name",
-                    group,
-                ).returncode
-                == 0
-            ):
-                print(f"deleted log group {group} in {where}", file=out)
+    _delete_validation_records(d, out)
+    _delete_log_groups(d, log_regions, out)
+    if args.purge:
+        code = _purge(d, region, args, out)
     if not edge:
         return code
     deleted = _aws(
@@ -701,10 +925,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_destroy)
 
     p = sub.add_parser(
-        "cleanup", help="delete what outlives destroy (CDK log groups, edge function)"
+        "cleanup",
+        help="delete what outlives destroy (log groups, edge function, DNS record)",
     )
     with_file(p)
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.add_argument(
+        "--purge",
+        action="store_true",
+        help="also delete the retained encryption key secret and database snapshots",
+    )
     p.set_defaults(func=cmd_cleanup)
 
     p = sub.add_parser(
