@@ -217,13 +217,13 @@ Warnings:
 
 ## Questions settled by measurement {#settled}
 
-Five questions were open when this note was drafted. Four are closed, and one has an issue.
+Five questions were open when this note was drafted. Four are closed, and one is decided without a test.
 
 1. **ElastiCache Serverless with BullMQ in n8n** works. The endpoint is a proxy that n8n reaches with a plain client, and the queue prefix is `{n8n}` so that every key of a queue hashes to the same slot. The `queue-workers` and `eks-new-cluster` samples were smoke-tested on it.
 2. **Binary data defaults in 2.x** are explicit in the generated configuration. n8n defaults to `filesystem` outside queue mode, so the tool always sets the mode. `N8N_AVAILABLE_BINARY_DATA_MODES` is no longer set, because n8n marks it safe to remove.
 3. **Public paths** come from the routes that n8n 2.48.6 registers without a session (the table above). Re-check them when you pin a new major or minor version.
 4. **Aurora scale to zero** saves nothing while n8n runs, because n8n keeps a connection open and pings the database every 2 seconds (finding `F3`). Use `min_acu: 0` only with an office-hours schedule.
-5. **Server-sent events behind CloudFront** need a test. Websockets work. The test is tracked in [issue 21](https://github.com/bernard357/n8n-on-aws/issues/21).
+5. **Server-sent events behind CloudFront** are not supported. The tool relies on n8n's default push backend, websockets, and never sets `N8N_PUSH_BACKEND`. Setting it to `sse` in `n8n.env` is untested.
 
 ## Workflow role {#workflow-role}
 
