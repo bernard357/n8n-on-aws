@@ -111,6 +111,6 @@ Four runtimes (ECS on Fargate, ECS on EC2, EKS) and eleven sample files, from `n
 | Cross-region backup copies, smoke-tested through the nightly rule and a restore | ✅ [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
 | Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
 | CloudWatch Application Signals (spike): measured, not worth a default, see the [design note](documentation/application-signals-workbook.md) | ✅ [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
-| Workflow role `<name>-workflows` that n8n assumes to reach Bedrock and other AWS services; EKS declared `C1` | implemented, smoke test pending [#20](https://github.com/bernard357/n8n-on-aws/issues/20) |
+| Workflow role `<name>-workflows` that n8n assumes to reach Bedrock and other AWS services; EKS declared `C1` | ✅ [#20](https://github.com/bernard357/n8n-on-aws/issues/20) |
 
 On EKS the load balancer is created by the AWS Load Balancer Controller after the Helm release; the stack waits for it by name, then points `ingress.domain` at it, or at CloudFront when it is in front.

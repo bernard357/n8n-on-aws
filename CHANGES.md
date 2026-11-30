@@ -1,6 +1,22 @@
 # Changes
 
 ## Unreleased
+- Workflow role (#20):
+  - `aws.workflow_role`, `kind: create` (default), `existing` or `none`: the role `<name>-workflows`
+    has no permission, trusts the n8n task role, takes `managed_policies` and the permissions
+    boundary, and its ARN is the stack output `WorkflowRoleArn`
+  - `N8N_AWS_SYSTEM_CREDENTIALS_ACCESS_ENABLED=true` is set on every n8n process when a workflow
+    role is in use, so that the AWS (Assume Role) credential can use system credentials
+  - `plan` and `deploy` print the role ARN, and the trust statement for an `existing` role
+  - `destroy` lists the policies attached to the role outside the stack, stops with a hint, and
+    detaches them after confirmation
+  - `bedrock-runtime` joins `network.vpc.endpoints`; new rule `T23`; the role on EKS is `C1`
+  - `n8n-on-aws init` asks whether to create, reuse or turn off the role
+  - new guide: reach AWS services from workflows
+  - smoke-tested as `n8n-s20` (`minimal`, eu-west-3): the AI Agent with a Bedrock chat model was
+    denied before any policy, answered with a Nova Micro policy attached in IAM, and was denied for
+    Nova Lite; `destroy` stopped with a hint without a terminal, then detached the policy and deleted
+    the role, and `cleanup --purge` left nothing behind
 
 - Documentation rework: one progressive, friendly guide (#19):
   - four sidebar groups, "Start here", "Guides", "Reference" and "Design notes", and "Concepts" in the top navigation
