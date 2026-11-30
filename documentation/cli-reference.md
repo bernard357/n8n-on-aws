@@ -1,9 +1,11 @@
 ---
 title: CLI reference
-description: The verbs and flags of n8n-on-aws, and the stable codes of its findings.
+description: The verbs and flags of n8n-on-aws.
 ---
 
 # CLI reference
+
+The command line has nine verbs. You write a file with `init`, check it with `validate` and `plan`, create it with `deploy`, and remove it with `destroy` and `cleanup`. This page lists each verb with its flags. For a walk through, see [getting started](/getting-started).
 
 Every verb except `init`, `overview` and `schema` takes `-f FILE`. `--set KEY=VALUE` overrides a value and can be repeated, for example `--set topology.mode=queue`.
 
@@ -21,18 +23,8 @@ Every verb except `init`, `overview` and `schema` takes `-f FILE`. `--set KEY=VA
 
 Point your editor at [`schema/n8n-on-aws.v1.json`](https://github.com/bernard357/n8n-on-aws/blob/main/schema/n8n-on-aws.v1.json) for completion.
 
-## Finding codes
+## Finding codes {#finding-codes}
 
-Every finding of `validate`, `plan` and `deploy` has a stable code.
-
-| Code | Kind | Example |
-| --- | --- | --- |
-| `S` | Schema | A key that belongs to another `kind` |
-| `T` | Topology and AWS | `T14`: `n8n.version` is a moving tag such as `stable` |
-| `L` | n8n licence | Multi-main needs the Enterprise edition |
-| `F` | FinOps | `F4`: no budget alert is set |
-| `C` | Synthesis | A feature that is declared but not yet synthesized |
-
-A finding is an error, a warning or an info. Errors stop `deploy`.
+Every finding of `validate`, `plan` and `deploy` has a stable code, and an error stops `deploy`. The codes, their meaning and their fix are in [finding codes](/finding-codes).
 
 The design of the verbs is in [CLI and assistant mode](/cli-design-workbook).

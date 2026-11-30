@@ -5,14 +5,16 @@ description: The ladder of shapes from nano to enterprise-ha, and the stacks a d
 
 # Architecture
 
+A deployment is a set of AWS resources that run the n8n roles, and a few stacks that group them. This page shows the shapes you can pick, from one container to Kubernetes, and the stacks that a file creates, so that you know what to expect in your account. The words are explained in [concepts](/concepts).
+
 ## The ladder of shapes
 
-Each rung adds capacity and cost. The same file grammar covers all of them.
+Each rung adds capacity and cost. The same file grammar covers all of them. The costs in the diagram are monthly, in USD, from `plan --cost` in us-east-1 with the prices of 2026-11-19.
 
 ```mermaid
 flowchart TD
     nano["nano: one Fargate Spot task, SQLite on EFS (about $4)"]
-    minimal["minimal and small-team: one task, Aurora Serverless (about $72 to $91)"]
+    minimal["minimal and small-team: one task, Aurora Serverless (about $72 to $84)"]
     queue["queue-workers: main plus Spot workers, ElastiCache (about $187)"]
     split["split-webhooks: webhook processors, WAF, Cognito at the edge"]
     ha["enterprise-ha: multi-main, provisioned Aurora Multi-AZ, KMS"]

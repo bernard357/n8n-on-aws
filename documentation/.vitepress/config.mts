@@ -22,6 +22,7 @@ export default withMermaid(
       nav: [
         { text: 'Getting started', link: '/getting-started' },
         { text: 'Shapes', link: '/shapes' },
+        { text: 'Concepts', link: '/concepts' },
         { text: 'PyPI', link: 'https://pypi.org/project/n8n-on-aws/' },
         { text: 'GitHub', link: 'https://github.com/bernard357/n8n-on-aws' },
       ],
@@ -32,20 +33,44 @@ export default withMermaid(
       },
       sidebar: [
         {
-          text: 'Use',
+          text: 'Start here',
           items: [
+            { text: 'Why', link: '/why' },
+            { text: 'n8n', link: '/n8n-workbook' },
+            { text: 'Concepts', link: '/concepts' },
             { text: 'Getting started', link: '/getting-started' },
-            { text: 'Shapes', link: '/shapes' },
-            { text: 'Architecture', link: '/architecture' },
-            { text: 'Operating', link: '/operating' },
-            { text: 'CLI reference', link: '/cli-reference' },
           ],
         },
         {
-          text: 'Design',
+          text: 'Guides',
+          items: [
+            { text: 'Use your own domain', link: '/guides/custom-domain' },
+            { text: 'Choose a login wall', link: '/guides/login-wall' },
+            { text: 'Scale to workers', link: '/guides/scale-workers' },
+            { text: 'Reuse what you have', link: '/guides/existing-resources' },
+            { text: 'Reach AWS services', link: '/guides/aws-services-from-workflows' },
+            { text: 'Run n8n on EKS', link: '/guides/eks' },
+            { text: 'Back up and restore', link: '/guides/backup-and-restore' },
+            { text: 'Upgrade n8n', link: '/guides/upgrade-n8n' },
+            { text: 'Operating', link: '/operating' },
+            { text: 'Troubleshooting', link: '/troubleshooting' },
+          ],
+        },
+        {
+          text: 'Reference',
+          items: [
+            { text: 'Configuration', link: '/configuration-reference' },
+            { text: 'CLI', link: '/cli-reference' },
+            { text: 'Finding codes', link: '/finding-codes' },
+            { text: 'Shapes', link: '/shapes' },
+            { text: 'Architecture', link: '/architecture' },
+          ],
+        },
+        {
+          text: 'Design notes',
           items: [
             { text: 'Deployment options', link: '/deployment-options-workbook' },
-            { text: 'Configuration reference', link: '/configuration-reference' },
+            { text: 'Configuration design', link: '/configuration-design-workbook' },
             { text: 'CLI and assistant', link: '/cli-design-workbook' },
             { text: 'Licensing', link: '/licensing-workbook' },
             { text: 'FinOps', link: '/finops-workbook' },

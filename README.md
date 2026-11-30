@@ -15,10 +15,10 @@ n8n-on-aws deploy -f fixtures/configuration/minimal.yaml
 > were smoke-tested on a real account (eu-west-3): `minimal`, the ALB and queue shapes with
 > Spot workers, the split topology behind a Cognito login wall, Cognito and WAF at the edge,
 > EKS Auto Mode with the official Helm chart, and cross-region backup copies. Multi-main is
-> synthesized and tested, not deployed, because it needs an n8n Enterprise licence. See the
+> synthesized and tested, not deployed, because it needs an n8n Enterprise license. See the
 > [roadmap](#roadmap) and the [shapes](https://bernard357.github.io/n8n-on-aws/shapes).
 
-**Cost.** `nano` is about $4 and `minimal` about $72 a month. Always run `destroy` and
+**Cost.** `nano` is about $4 and `minimal` about $72 a month (`plan --cost` in us-east-1, prices of 2026-11-19). Always run `destroy` and
 `cleanup` after a test. `plan --cost` prints the estimate before you deploy.
 
 **Documentation:** <https://bernard357.github.io/n8n-on-aws/>
@@ -38,8 +38,7 @@ make setup
 ```
 
 The last command fails on purpose: multi-main needs the n8n Enterprise edition. Every
-finding has a stable code: `S` schema, `T` topology, `L` licence, `F` FinOps, `C`
-synthesis. Point your editor at [schema/n8n-on-aws.v1.json](schema/n8n-on-aws.v1.json)
+finding has a stable code (`S` schema, `T` topology, `L` license, `F` FinOps, `C` synthesis, `P` plan), listed in [finding codes](https://bernard357.github.io/n8n-on-aws/finding-codes). The verbs are in the [CLI reference](https://bernard357.github.io/n8n-on-aws/cli-reference). Point your editor at [schema/n8n-on-aws.v1.json](schema/n8n-on-aws.v1.json)
 for completion.
 
 ## Deploying
@@ -75,93 +74,32 @@ owner account.
 
 ## Operating
 
-Each deployment gets one CloudWatch dashboard, named after the deployment and printed as
-the `DashboardUrl` output. It is generated from the resources that were synthesized, so it
-follows the configuration:
-
-- a header with the edition, version and links to n8n, its logs and its ECS cluster
-- alarm status, and task counts per role when Container Insights is on
-- CloudFront (metrics from us-east-1) or the load balancer
-- CPU and memory of each n8n role, and of the runner sidecars with Container Insights
-- Logs Insights tables of recent errors per role
-- the database, queue, EFS, bucket, NAT and origin-updater Lambda, when they exist
-- links to Cost Explorer, the budget and cost anomalies
-
-Resources outside AWS (an external database or Redis, the NAT of an existing VPC) appear
-as a note, never silently left out. A test checks that every resource of a monitored type
-in the templates has a widget.
-
-Alarms are always created, because the dashboard shows them. They send email only when
-`observability.alarms.email` is set. Turn the dashboard off with
-`observability.dashboard.enabled: false` (the default for `nano`).
-With several deployments in one account and region, one overview dashboard answers "which
-one needs me?":
-
-```shell
-.venv/bin/n8n-on-aws overview [--region eu-west-3]            # list what it finds, write nothing
-.venv/bin/n8n-on-aws overview [--region eu-west-3] --deploy   # write the dashboard n8n-on-aws-overview
-.venv/bin/n8n-on-aws overview [--region eu-west-3] --delete   # remove it
-```
-
-It has one row per deployment: alarm status, service CPU and running tasks, CloudFront or load
-balancer requests and 5xx, database capacity, and links to the editor, the deployment's own
-dashboard and Cost Explorer filtered on its tag. The deployments are found by the
-`n8n-on-aws:deployment` tag of their stacks, not by name. The dashboard is written with
-`put-dashboard` and belongs to no stack, so `destroy` leaves it alone. Run `--deploy` again
-after adding or removing a deployment. It is one more dashboard: $3 a month beyond the
-first 3 in the account.
+Each deployment gets a CloudWatch dashboard and alarms, and one overview dashboard covers several deployments. See [operating](https://bernard357.github.io/n8n-on-aws/operating).
 
 ## Why this exists
 
 Each existing n8n-on-AWS project picks one shade: one Fargate task, one Terraform module, one
 Helm chart. This tool describes the deployment in one validated file instead, shows its cost
-before anything is created, and rejects combinations that n8n or its licence do not allow.
-The design notes (deployment options, configuration reference, CLI, licensing, FinOps,
+before anything is created, and rejects combinations that n8n or its license do not allow.
+The design notes (deployment options, configuration design, CLI, licensing, FinOps,
 Application Signals) are on the [documentation site](https://bernard357.github.io/n8n-on-aws/)
 and in [documentation/](documentation).
 
-## Choosing a runtime
+## Choosing a runtime and a shape
 
-The n8n roles (main, webhook processors, workers) are the same everywhere; `runtime` only picks
-the AWS building blocks that run them.
-
-| You are… | Use | Status |
-|---|---|---|
-| New to n8n on AWS, small or medium workload, cost-sensitive | `runtime.platform: ecs` on Fargate, `ingress.kind: cloudfront` | ✅ |
-| Handling many webhooks or a steady execution load | ECS on Fargate, `topology.mode: queue` or `split`, workers on Spot | ✅ |
-| Holding Savings Plans or Reserved Instances, steady load, or needing more memory per vCPU | ECS on EC2 hosts (`runtime.ecs.capacity: ec2`), Graviton by default, workers on Spot hosts | ✅ |
-| Already running Kubernetes (Helm, GitOps, policies) | `runtime.platform: eks`, the official n8n Helm chart on a new or an existing cluster | ✅ [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
-
-## Sample configurations
-
-From smallest to largest, in [fixtures/configuration](fixtures/configuration):
-
-| File | Shade |
-|---|---|
-| `minimal.yaml` | Name + community usage declaration. Small profile: one Fargate task behind CloudFront, Aurora Serverless, new VPC |
-| `nano.yaml` | Fargate Spot + SQLite on EFS behind CloudFront (no ALB, no NAT), Cognito at the edge, budget, office hours |
-| `small-team.yaml` | Registered community, Aurora Serverless, CloudFront + Cognito with MFA, backups, alarms, budget |
-| `queue-workers.yaml` | Business, queue mode, Spot workers scaled on queue depth, ElastiCache Serverless, S3 binary data, Entra ID via ALB OIDC |
-| `split-webhooks.yaml` | Main + webhook + workers, CloudFront + WAF in front of the ALB, Cognito at the edge |
-| `enterprise-ha.yaml` | Multi-main Enterprise, provisioned Aurora, KMS, S3 execution data, n8n OIDC SSO |
-| `ec2-capacity.yaml` | Queue mode on ECS with EC2 hosts: Graviton on-demand group for main, Spot group from zero for workers |
-| `existing-landing-zone.yaml` | Brownfield ECS: existing VPC, cluster, Aurora, bucket, Cognito and certificate |
-| `eks-new-cluster.yaml` | New EKS Auto Mode cluster with the official n8n Helm chart |
-| `eks-existing-cluster.yaml` | Existing EKS cluster, external PostgreSQL and Redis |
-
-The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
+Four runtimes (ECS on Fargate, ECS on EC2, EKS) and eleven sample files, from `nano` at about $4 a month to `enterprise-ha`, are on the documentation site: see [the ladder of shapes](https://bernard357.github.io/n8n-on-aws/architecture#the-ladder-of-shapes) and [shapes](https://bernard357.github.io/n8n-on-aws/shapes), with the cost and the smoke-test status of each. The samples are in [fixtures/configuration](fixtures/configuration).
 
 ## Roadmap
 
 | Area | Status |
 |---|---|
-| Configuration model, profiles, licence and FinOps rules | ✅ [#1](https://github.com/bernard357/n8n-on-aws/issues/1) |
+| Configuration model, profiles, license and FinOps rules | ✅ [#1](https://github.com/bernard357/n8n-on-aws/issues/1) |
 | ECS Fargate: network, data, services, ALB, CloudFront (ALB or task origin), Cognito and OIDC on the ALB, budgets, schedules | ✅ [#2](https://github.com/bernard357/n8n-on-aws/issues/2) |
 | Smoke test of `minimal` (CloudFront to task, Aurora Serverless, runners) on a real account | ✅ |
 | CloudWatch dashboard and alarms generated from the deployed resources | ✅ [#3](https://github.com/bernard357/n8n-on-aws/issues/3) |
 | Smoke test of the ALB and queue shapes (Spot workers, ElastiCache Serverless, NAT) and of both dashboards | ✅ [#3](https://github.com/bernard357/n8n-on-aws/issues/3) |
 | Smoke test of the split topology (webhook processors) behind an HTTPS ALB with a Cognito login wall | ✅ |
-| Smoke test of multi-main (needs an n8n Enterprise licence) | not planned |
+| Smoke test of multi-main (needs an n8n Enterprise license) | not planned |
 | Verify Aurora scale-to-zero, binary-data defaults and public paths (measured on a real account) | ✅ [#4](https://github.com/bernard357/n8n-on-aws/issues/4) |
 | Worker scaling on queue depth (0 → 3 → 0 on a real account), n8n Prometheus metrics in CloudWatch | ✅ [#5](https://github.com/bernard357/n8n-on-aws/issues/5) |
 | Cognito at the edge (`cloudfront-cognito`, Lambda@Edge): redirect and open paths smoke-tested | ✅ [#6](https://github.com/bernard357/n8n-on-aws/issues/6) |
@@ -173,5 +111,6 @@ The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
 | Cross-region backup copies, smoke-tested through the nightly rule and a restore | ✅ [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
 | Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
 | CloudWatch Application Signals (spike): measured, not worth a default, see the [design note](documentation/application-signals-workbook.md) | ✅ [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
+| Workflow role `<name>-workflows` that n8n assumes to reach Bedrock and other AWS services; EKS declared `C1` | implemented, smoke test pending [#20](https://github.com/bernard357/n8n-on-aws/issues/20) |
 
 On EKS the load balancer is created by the AWS Load Balancer Controller after the Helm release; the stack waits for it by name, then points `ingress.domain` at it, or at CloudFront when it is in front.

@@ -1,33 +1,25 @@
-# 7. FinOps posture
+---
+title: FinOps posture
+description: "How the tool keeps costs visible and frugal: defaults, cost cliffs, the monthly estimate and the guardrails."
+---
 
-Every option in the file has a cost. The tool's job is to make that cost **visible before deployment**,
-pick **frugal defaults**, and make the expensive choices **explicit and justified**.
+# FinOps posture
 
-## 7.1 Principles
+This note answers one question: how does the tool keep the cost of an n8n deployment visible and low? It decided to show a monthly estimate in the plan, to default to the cheapest choice that works, and to make every expensive choice explicit.
 
-1. **Frugal by default, scale by declaration.** Defaults are Graviton (arm64), Fargate, serverless data
-   services, a single NAT or none, short log retention, and S3 lifecycle rules. Anything more expensive is
-   opt-in or comes from a larger `profile`.
-2. **Cost is part of the plan.** `n8n-on-aws plan` and `deploy --dry-run` print a monthly estimate per
-   component (fixed floor + usage-driven part), from the AWS Price List API, cached. They also print the
-   delta when an option changes.
-3. **Warn on the cost cliffs.** These are the choices that add a fixed monthly floor whatever the traffic
-   (table §7.3).
-4. **Tag everything for allocation.** `n8n-on-aws:deployment`, `n8n-on-aws:component` (ingress, compute,
-   database, queue, storage, network, edge, observability), `n8n-on-aws:environment`, plus user tags. The
-   `plan` output reminds users to activate them as cost allocation tags.
-5. **Guardrails in the account.** Optional AWS Budget per deployment with email alerts at 80 % and 100 %,
-   and optional Cost Anomaly Detection monitor on the deployment tag.
-6. **Pay for idle only when asked.** Office-hours schedules for non-production environments scale ECS
-   services to zero at night. Aurora Serverless can go to 0 ACU, but
-   only while every n8n service is stopped, because n8n keeps a connection open. Spot is used where interruption is
-   harmless (workers).
-7. **Fargate first, EC2 hosts when it pays.** `runtime.ecs.capacity: ec2` runs the same tasks on an
-   Auto Scaling group: cheaper per vCPU when hosts are well packed and the load is steady, and
-   covered by Savings Plans or Reserved Instances. Its floor is `ec2.min` hosts around the clock,
-   even with office hours. `plan` compares both for the same tasks (`F9`), at on-demand prices.
+Read it to see where the money goes, why `nano` costs about $4 and `split-webhooks` about $993, and which findings with an `F` code you can expect.
 
-## 7.2 Two ingress paths, two audiences
+## Principles
+
+1. **Frugal by default, scale by declaration.** Defaults are Graviton (arm64), Fargate, serverless data services, a single NAT or none, short log retention, and S3 lifecycle rules. Anything more expensive is opt-in or comes from a larger `profile`.
+2. **Cost is part of the plan.** `n8n-on-aws plan` and `deploy --dry-run` print a monthly estimate per component (fixed floor + usage-driven part), from the AWS Price List API, cached. They also print the delta when an option changes.
+3. **Warn on the cost cliffs.** These are the choices that add a fixed monthly floor whatever the traffic ([cost cliffs](#cost-cliffs)).
+4. **Tag everything for allocation.** `n8n-on-aws:deployment`, `n8n-on-aws:component` (ingress, compute, database, queue, storage, network, edge, observability), `n8n-on-aws:environment`, plus user tags. The `plan` output reminds users to activate them as cost allocation tags.
+5. **Guardrails in the account.** Optional AWS Budget per deployment with email alerts at 80 % and 100 %, and optional Cost Anomaly Detection monitor on the deployment tag.
+6. **Pay for idle only when asked.** Office-hours schedules for non-production environments scale ECS services to zero at night. Aurora Serverless can go to 0 ACU, but only while every n8n service is stopped, because n8n keeps a connection open. Spot is used where interruption is harmless (workers).
+7. **Fargate first, EC2 hosts when it pays.** `runtime.ecs.capacity: ec2` runs the same tasks on an Auto Scaling group: cheaper per vCPU when hosts are well packed and the load is steady, and covered by Savings Plans or Reserved Instances. Its floor is `ec2.min` hosts around the clock, even with office hours. `plan` compares both for the same tasks (`F9`), at on-demand prices.
+
+## Two ingress paths, two audiences
 
 | | `ingress.kind: cloudfront` (edge) | `ingress.kind: alb` |
 |---|---|---|
@@ -41,16 +33,10 @@ pick **frugal defaults**, and make the expensive choices **explicit and justifie
 
 **CloudFront origin choices**
 
-- `origin: task`: the main Fargate task gets a public IP in a public subnet. Its security group admits
-  only the CloudFront origin-facing managed prefix list. An EventBridge rule plus a small Lambda keeps an
-  `origin.<domain>` DNS record pointed at the task's current IP. **No ALB and no NAT gateway**, which is
-  the cheapest path. Limits: one main replica, and a short outage on task replacement.
-  CloudFront-to-origin TLS needs a certificate on the task, so this is a spike item (§7.5). Until then it
-  is plain HTTP over the origin hop, with a warning.
-- `origin: alb`: CloudFront in front of the ALB, used for WAF/edge or global users at any scale. The ALB
-  is internal, behind a CloudFront VPC origin.
+- `origin: task`: the main Fargate task gets a public IP in a public subnet. Its security group admits only the CloudFront origin-facing managed prefix list. An EventBridge rule plus a small Lambda keeps an `origin.<domain>` DNS record pointed at the task's current IP. **No ALB and no NAT gateway**, which is the cheapest path. Limits: one main replica, and a short outage on task replacement. CloudFront-to-origin TLS would need a certificate on the task, so the hop is plain HTTP, restricted to CloudFront's address ranges, with the info finding `T8`. A Caddy sidecar is tracked in [issue 22](https://github.com/bernard357/n8n-on-aws/issues/22).
+- `origin: alb`: CloudFront in front of the ALB, used for WAF/edge or global users at any scale. The ALB is internal, behind a CloudFront VPC origin.
 
-## 7.3 Cost cliffs (fixed monthly floors, eu-west-1, indicative)
+## Cost cliffs {#cost-cliffs}
 
 | Choice | Floor | Frugal alternative |
 |---|---|---|
@@ -70,10 +56,9 @@ pick **frugal defaults**, and make the expensive choices **explicit and justifie
 | Log retention "never expire" | grows forever | 30 days default |
 | S3 without lifecycle | grows forever | `binary_expiry_days`, `exchange.expiry_days` |
 
-Figures are indicative and to be replaced by the Price List API output. They are listed here to justify
-the defaults.
+Table: fixed monthly floors in USD, eu-west-1 list prices, indicative. They justify the defaults. The figures of `plan --cost` come from the dated price table described below, and the samples are priced in us-east-1.
 
-## 7.4 Grammar additions
+## Grammar additions {#grammar}
 
 ```yaml
 finops:
@@ -103,54 +88,43 @@ Rules:
 
 - `finops.schedule.kind = office-hours` with `environment: production` → error.
 - `ingress.cloudfront.origin = task` → `topology ∈ {single, queue}` and `main.replicas = 1`.
-- `nat: none` → tasks get public IPs in public subnets. The paid-licence egress rule L9 is then satisfied.
+- `nat: none` → tasks get public IPs in public subnets. The paid-license egress rule L9 is then satisfied.
 - Estimate > `finops.max_monthly_usd` → `plan` exits non-zero.
 
-## 7.4b The estimate (`plan --cost`)
+## The estimate (`plan --cost`) {#estimate}
 
-`plan` prints a one-line monthly estimate, and `plan --cost` details it per component (compute,
-network, ingress, edge, database, queue, storage, security, observability), in two columns:
+`plan` prints a one-line monthly estimate, and `plan --cost` details it per component (compute, network, ingress, edge, database, queue, storage, security, observability), in two columns:
 
-- **fixed**: what the deployment costs at its minimum size with no traffic (tasks at `min`, Aurora at
-  its floor, NAT, ALB, public IPv4, ElastiCache Serverless minimum, secrets, dashboard and alarms);
-- **usage**: what follows the traffic assumptions of `finops.usage` (profile defaults when unset):
-  requests, data out, data stored, logs, average ACU and workers above their minimum.
+- **fixed**: what the deployment costs at its minimum size with no traffic (tasks at `min`, Aurora at its floor, NAT, ALB, public IPv4, ElastiCache Serverless minimum, secrets, dashboard and alarms);
+- **usage**: what follows the traffic assumptions of `finops.usage` (profile defaults when unset): requests, data out, data stored, logs, average ACU and workers above their minimum.
 
-Prices come from `src/n8n_on_aws/finops/prices.json`, refreshed from the AWS Price List API by
-`make prices` (on-demand, USD, dated). `plan` itself makes no AWS call. Regions without a table are
-priced as us-east-1 with a note, and so are classes missing from the table. Global list prices
-(WAF, Lambda@Edge, CloudFront, CloudWatch dashboards, alarms and metrics) are constants in
-`estimate.py`. Modelling choices, each printed with the estimate:
+Prices come from `src/n8n_on_aws/finops/prices.json`, refreshed from the AWS Price List API by `make prices` (on-demand, USD, dated). `plan` itself makes no AWS call. Regions without a table are priced as us-east-1 with a note, and so are classes missing from the table. Global list prices (WAF, Lambda@Edge, CloudFront, CloudWatch dashboards, alarms and metrics) are constants in `estimate.py`. Modelling choices, each printed with the estimate:
 
 - Fargate Spot is priced 70% below on-demand; Spot workers keep one on-demand task first.
-- Aurora with `min_acu: 0` is priced at 0.5 ACU while n8n runs (it never pauses then, see #4), and
-  for the office hours only when a schedule stops n8n.
-- ElastiCache Serverless costs its 100 MB minimum plus about 7 million ECPUs a month of n8n's idle
-  polling (measured); Redis OSS is priced as Valkey × 1.49 (serverless) or × 1.25 (nodes).
+- Aurora with `min_acu: 0` is priced at 0.5 ACU while n8n runs (it never pauses then, finding `F3`), and for the office hours only when a schedule stops n8n.
+- ElastiCache Serverless costs its 100 MB minimum plus about 7 million ECPUs a month of n8n's idle polling (measured); Redis OSS is priced as Valkey × 1.49 (serverless) or × 1.25 (nodes).
 - 20% of data out goes through the NAT; 30% of requests reach the editor (Lambda@Edge).
 - One million Aurora I/O a month per GB stored; LCUs from 25 new connections a second.
-- Free tiers are shown as notes, except CloudFront's 1 TB and 10 million requests, which are
-  always deducted. Taxes, support plans, credits and Savings Plans are not included.
+- Free tiers are shown as notes, except CloudFront's 1 TB and 10 million requests, which are always deducted. Taxes, support plans, credits and Savings Plans are not included.
 
-`finops.max_monthly_usd` turns the estimate into a guard: `plan` exits 1 and `deploy` refuses to
-run when the total is above it, with an `F2` error.
+`finops.max_monthly_usd` turns the estimate into a guard: `plan` exits 1 and `deploy` refuses to run when the total is above it, with an `F2` error.
 
-| Sample | Region | Fixed | Total |
-|---|---|---:|---:|
-| `nano` (office hours, SQLite, Spot) | us-east-1 | 3 | 4 |
-| `minimal` | us-east-1 | 66 | 69 |
-| `small-team` | eu-west-1 | 88 | 91 |
-| `existing-landing-zone` | eu-west-1 | 89 | 95 |
-| `queue-workers` | us-east-1 | 174 | 187 |
-| `split-webhooks` | us-east-1 | 910 | 993 |
-| `enterprise-ha` | eu-central-1 | 1679 | 2056 |
+| Sample | Fixed | Total |
+|---|---:|---:|
+| `nano` (office hours, SQLite, Spot) | 4 | 4 |
+| `minimal` | 69 | 72 |
+| `small-team` | 81 | 84 |
+| `existing-landing-zone` | 86 | 92 |
+| `queue-workers` | 174 | 187 |
+| `eks-new-cluster` | 174 | 186 |
+| `split-webhooks` | 910 | 993 |
+| `enterprise-ha` | 1,422 | 1,758 |
 
-USD a month, prices of 2026-11-19, default assumptions of each profile.
+Table: monthly cost in USD from `plan --cost --set aws.region=us-east-1`, prices of 2026-11-19, default assumptions of each profile.
 
-## 7.5 Spikes
+## Decisions and follow-ups {#follow-ups}
 
-1. TLS on the `origin: task` hop: a Caddy sidecar with Let's Encrypt via the Route 53 DNS challenge, using
-   the task role, against plain HTTP with the prefix-list lock.
-2. ~~Price List API coverage and caching for the estimator~~: done in #8 with a dated table.
-3. ECS scheduled scaling to zero and n8n's behaviour at start-up (missed schedules).
-4. ~~CloudWatch Application Signals for n8n~~: measured in #14, not worth a default; see [8](application-signals-workbook.md).
+1. The hop from CloudFront to the task stays plain HTTP, restricted to the CloudFront prefix list. Encrypting it is tracked in [issue 22](https://github.com/bernard357/n8n-on-aws/issues/22).
+2. The estimator reads a dated price table that `make prices` refreshes from the AWS Price List API. This is done.
+3. How n8n starts after an ECS schedule scaled it to zero is tracked in [issue 23](https://github.com/bernard357/n8n-on-aws/issues/23).
+4. CloudWatch Application Signals was measured and is not worth a default. See [Application Signals](/application-signals-workbook).

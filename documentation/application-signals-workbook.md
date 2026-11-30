@@ -1,10 +1,17 @@
-# 8. CloudWatch Application Signals for n8n
+---
+title: CloudWatch Application Signals for n8n
+description: A measured test of n8n traces in CloudWatch Application Signals, with the decision not to add a grammar option.
+---
 
-Spike for issue #14. The question: can n8n appear in CloudWatch Application Signals (traces, service map, SLOs on the editor and webhook endpoints), and is it worth a grammar option?
+# CloudWatch Application Signals for n8n
 
-## 8.1 Method
+This note answers one question: can n8n appear in CloudWatch Application Signals (traces, a service map, SLOs on the editor and webhook endpoints), and is it worth a grammar option? The decision is no. The option that gives services and dependencies took the task CPU from 30% to 77% in the test, and its signals cost more than the minimal deployment from about 0.7 million executions a month.
 
-Written before the measures were taken. Results are in 8.3.
+The test ran in November 2026 and is tracked in [issue 14](https://github.com/bernard357/n8n-on-aws/issues/14). The sections below give the method, the results and the recommendation.
+
+## Method {#method}
+
+Written before the measures were taken. The results follow in the [Results](#results) section.
 
 ### Options under test
 
@@ -33,13 +40,13 @@ n8n's documentation says a second OpenTelemetry setup in the process makes n8n s
 
 Recommend a grammar option if at least one option gives Application Signals services with working metrics, at an overhead under 10% CPU and memory on the main task, and a cost at 5% sampling the maintainer accepts as a default-off option. Otherwise record the findings and stop.
 
-## 8.2 What n8n offers natively
+## What n8n offers natively
 
 - The pinned `stable` tag resolves to n8n 2.49.8. It documents `N8N_OTEL_*` variables since 2.19.0 and ships the OpenTelemetry SDK. The feature is in Preview.
 - Native tracing exports `workflow.execute` and `node.execute` spans (and agent spans), each with `n8n.*` attributes. It exports nothing for HTTP requests, database queries or outbound calls.
 - n8n's documentation says a second OpenTelemetry setup in the process makes n8n step aside. Observed with the ADOT agent loaded and `N8N_OTEL_ENABLED=true`: the workflow and node spans were still exported, through the ADOT tracer provider. They form their own trace, separate from the trace of the inbound webhook request.
 
-## 8.3 Results
+## Results {#results}
 
 Test workflow: a webhook, then an HTTP Request node on a public HTTPS address. Single runs, 29 November 2026. Sizes are those of the minimal sample (one Fargate task, 0.5 vCPU, 1 GiB, arm64, Aurora Serverless v2, eu-west-3), with `n8n.version` pinned to 2.49.8. The task runs n8n, its task runner and, when present, the agent.
 
@@ -82,7 +89,7 @@ Prices are from the CloudWatch pricing page on the day of the test (US East). Ap
 - B: about 68 signals per webhook execution (1 inbound, 1 outbound HTTP, about 66 PostgreSQL queries), so about $100 per million executions, before any background polling. Idle background queries add a few signals a second, roughly 10 million a month, from one 3-minute idle window and with a wide margin. The signals do not depend on the sampling rate. The ADOT run used the X-Ray sampler (1 trace a second plus 5%); the 5% and 100% trace figures are computed from the prices and from the trace counts seen, not from two runs. Only the X-Ray traces do: at 5% about $0.50 per million executions (two traces each), at 100% about $10.
 - A: no signals. X-Ray traces would be one per execution, $0.25 per million at 5% and $5 at 100%, if the traces were sent to X-Ray.
 
-## 8.4 Recommendation
+## Recommendation {#recommendation}
 
 Do not add `observability.application_signals` to the grammar.
 

@@ -22,8 +22,10 @@ restating them.
 Edit directly, run `make lint` and `make test`, and commit. The gate is
 non-negotiable. A change to the grammar touches four places together: the models
 (`config/models.py`), the rules (`config/rules.py`), the JSON Schema (`make schema`),
-and the grammar doc (`documentation/configuration-reference.md`). The samples must
-keep validating.
+and the key-by-key reference (`documentation/configuration-reference.md`); the reasoning
+behind the grammar is in `documentation/configuration-design-workbook.md`. The samples must
+keep validating, and `tests/test_docs.py` fails when a key of the schema is missing from the
+reference or a finding code is missing from `documentation/finding-codes.md`.
 
 ## Git workflow
 
@@ -39,9 +41,11 @@ keep validating.
 - **`X | None`, never `Optional[X]`.** 88-character lines, ruff and mypy strict clean.
 - **No secret values in configuration.** Secrets are `{secret, key}` references to
   Secrets Manager.
-- **Rules have stable codes**: `S` schema, `T` topology and AWS, `L` licence, `F`
-  FinOps, `P` plan. Every rule has a failing-input test in `tests/test_rules.py`.
-- **n8n licence terms live in one file**, `config/licensing.py`. Correct them there.
+- **Rules have stable codes**: `S` schema, `T` topology and AWS, `L` license, `F`
+  FinOps, `C` synthesis, `P` plan (`P1`, an override of a generated variable). Every rule has a
+  failing-input test in `tests/test_rules.py`, and every code is listed in
+  `documentation/finding-codes.md`.
+- **n8n license terms live in one file**, `config/licensing.py`. Correct them there.
 - **CDK code lives in `src/n8n_on_aws/cdk/`.** Tests synthesize in-process and assert
   on templates (`tests/test_synth.py`). A test must never run the real `npx cdk deploy`:
   patch `subprocess.call`. A real deployment needs the maintainer's explicit go-ahead.
