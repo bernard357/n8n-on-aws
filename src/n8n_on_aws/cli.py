@@ -355,10 +355,12 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
     print("$ " + shlex.join(command), file=out)
     if verb == "destroy":
         print(
-            "note: the encryption key secret is always retained (delete it yourself "
-            "only if no backup needs it); the database snapshot, the bucket and EFS "
-            "are retained outside dev environments; CDK's helper Lambdas leave log "
-            "groups under /aws/lambda/<name>-, which `n8n-on-aws cleanup` deletes",
+            "note: the encryption key secret is always retained; the database "
+            "snapshot, the bucket and EFS are retained outside dev environments; "
+            "the log groups of the stacks and of CDK's helper Lambdas stay too. "
+            f"`n8n-on-aws cleanup -f {args.file}` deletes the log groups, and "
+            "`cleanup --purge` also the secret and the snapshots (only if no "
+            "backup needs the key)",
             file=out,
         )
         spec = result.deployment.backup
@@ -377,8 +379,8 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
                 "recovery points; remove them on purpose: aws backup "
                 "list-recovery-points-by-backup-vault, aws backup "
                 "delete-recovery-point for each, aws backup delete-backup-vault, "
-                "then schedule the key for deletion and delete the secret "
-                f"{name}/n8n-encryption-key",
+                "then schedule the key for deletion; `cleanup --purge` deletes the "
+                f"replicated secret {name}/n8n-encryption-key with the original",
                 file=out,
             )
         if result.deployment.auth.mode == "cloudfront-cognito":
@@ -391,7 +393,8 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
         if result.deployment.ingress.certificate.kind == "create":
             print(
                 "note: the certificate's DNS validation record (_<hash>.<domain> "
-                "CNAME) stays in the hosted zone; delete it if the domain is gone",
+                "CNAME) stays in the hosted zone until `n8n-on-aws cleanup` "
+                "deletes it",
                 file=out,
             )
     out.flush()

@@ -225,3 +225,16 @@ def test_purge_removes_the_replica_before_the_secret(aws: Aws) -> None:
     assert verbs.index("secretsmanager remove-regions-from-replication") < verbs.index(
         "secretsmanager delete-secret"
     )
+
+
+def test_destroy_notes_point_at_cleanup_and_purge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli.subprocess, "call", lambda command: 0)
+    out = io.StringIO()
+    path = str(FIXTURES / "small-team.yaml")
+    assert cli.main(["destroy", "-f", path, "--yes", *_sets(UNPROTECTED)], out) == 0
+    text = out.getvalue()
+    assert "cleanup --purge" in text
+    assert "delete it if the domain is gone" not in text
+    assert "until `n8n-on-aws cleanup` deletes it" in text

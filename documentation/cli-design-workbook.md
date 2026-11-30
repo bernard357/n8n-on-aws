@@ -9,7 +9,8 @@ n8n-on-aws plan      -f FILE [--cost] [--show-env]    # resolved config + proven
 n8n-on-aws deploy    -f FILE [--dry-run] [--set k=v]… [--yes] [--require-approval never|broadening]
 n8n-on-aws diff      -f FILE                          # cdk diff against deployed stacks
 n8n-on-aws status    -f FILE                          # stack states, URL, task/pod health
-n8n-on-aws destroy   -f FILE [--keep-data]            # data stack retained unless asked
+n8n-on-aws destroy   -f FILE [--yes]                  # data retained; hint on a protected database outside dev
+n8n-on-aws cleanup   -f FILE [--yes] [--purge]        # log groups, DNS validation record, edge function; --purge adds secret and snapshots
 n8n-on-aws overview  [--region R] [--deploy | --delete] [--format json]   # one dashboard across the deployments of a region
 n8n-on-aws schema    [-o schema.json]                 # JSON Schema from the pydantic models
 n8n-on-aws samples   [list | show NAME]               # the fixtures, shipped in the wheel

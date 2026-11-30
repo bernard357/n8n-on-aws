@@ -59,6 +59,6 @@ $ uvx n8n-on-aws cleanup -f n8n.yaml --purge    # also the retained secret and s
 
 `destroy` deletes the stacks. The encryption key secret, the database snapshots, the bucket and EFS are retained, except with `environment: dev`. When the managed database has deletion protection and the environment is not `dev`, `destroy` stops with a hint: set `environment: dev` or `database.deletion_protection: false`, deploy again, then destroy.
 
-`cleanup` deletes what outlives `destroy`: the log groups of the stacks and of the CDK helper functions, the DNS validation record of a certificate the tool created, and the Lambda@Edge function. It asks first, and without a terminal it needs `--yes`. `--purge` makes backups unreadable, so it lists what it deletes first.
+`cleanup` deletes what outlives `destroy`: the log groups of the stacks and of the CDK helper functions (in the deployment region, in us-east-1 and in the backup copy region, plus `/aws/containerinsights/<name>/` on EKS), the DNS validation record of a certificate the tool created, and the Lambda@Edge function. It asks first, and without a terminal it needs `--yes`. `--purge` also deletes the encryption key secret and the database snapshots. It makes backups unreadable, so it lists what it deletes and asks first.
 
 CDK assets live in the bootstrap stack `CDKToolkit`, which `destroy` does not remove.

@@ -14,8 +14,8 @@ Every verb except `init`, `overview` and `schema` takes `-f FILE`. `--set KEY=VA
 | `plan` | Show the resolved deployment | `-f`, `--set`, `--show-env`, `--format text\|json`, `--cost` |
 | `deploy` | Deploy with the CDK CLI | `-f`, `--set`, `--dry-run`, `--show-env`, `-o`, `--yes` |
 | `diff` | Compare with the deployed stacks | `-f`, `--set` |
-| `destroy` | Delete the stacks, data is retained | `-f`, `--set`, `--yes` |
-| `cleanup` | Delete what outlives `destroy` | `-f`, `--set`, `--yes`, `--purge` |
+| `destroy` | Delete the stacks, data is retained; stops with a hint on a protected database outside `dev` | `-f`, `--set`, `--yes` |
+| `cleanup` | Delete the log groups, the DNS validation record and the edge function that outlive `destroy`; `--purge` adds the secret and the snapshots. Without a terminal it needs `--yes` | `-f`, `--set`, `--yes`, `--purge` |
 | `overview` | One dashboard across the deployments of a region | `--region`, `--deploy`, `--delete`, `--format` |
 | `schema` | Print the JSON Schema of the file | `-o` |
 

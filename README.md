@@ -68,7 +68,8 @@ CDK assets live in the bootstrap stack (`CDKToolkit`). It is not removed by `des
 
 The deployment is split into stacks: `<name>-network`, `<name>-data`, `<name>-n8n`, and
 `<name>-edge` in us-east-1 when needed. The encryption key secret, database snapshots,
-the bucket and EFS are retained when stacks are deleted, except with `environment: dev`.
+the bucket and EFS are retained when stacks are deleted, except with `environment: dev`;
+`cleanup --purge` deletes the secret and the snapshots.
 After the first deployment, open the URL printed as the `Url` output and create the n8n
 owner account.
 
