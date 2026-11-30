@@ -465,6 +465,8 @@ def test_cli_deploy_runs_cdk(monkeypatch: pytest.MonkeyPatch) -> None:
     assert command[:5] == ["npx", "--yes", "aws-cdk@2", "deploy", "--all"]
     assert "n8n_on_aws.cdk" in command[command.index("--app") + 1]
     assert "n8n.timezone=UTC" in command[command.index("--app") + 1]
+    assert "Workflow role: arn:aws:iam::${account}:role/" in out.getvalue()
+    assert "AWS (Assume Role)" in out.getvalue()
     assert command[-2:] == ["--require-approval", "broadening"]
     assert cli.main(["destroy", "-f", path, "--yes", "--set", UNPROTECTED], out) == 0
     assert calls[1][3] == "destroy" and calls[1][-1] == "--force"
@@ -908,3 +910,98 @@ def test_alb_web_acl_uses_the_same_rules() -> None:
         )["n8n"]
     t.has_resource_properties("AWS::WAFv2::WebACL", {"Scope": "REGIONAL"})
     assert "RateLimit" in _rules(t)
+
+
+# ------------------------------------------------------- workflow role
+def _workflow_roles(template: Template) -> dict[str, Any]:
+    return template.find_resources(
+        "AWS::IAM::Role", {"Properties": {"RoleName": "n8n-test-workflows"}}
+    )
+
+
+def test_workflow_role_exists_by_default_with_no_policy_and_trusts_the_task_role() -> (
+    None
+):
+    t = synth({})["n8n"]
+    roles = _workflow_roles(t)
+    assert len(roles) == 1
+    role = next(iter(roles.values()))["Properties"]
+    assert "ManagedPolicyArns" not in role
+    principal = role["AssumeRolePolicyDocument"]["Statement"][0]["Principal"]["AWS"]
+    assert "TaskRole" in json.dumps(principal)
+    t.has_output("WorkflowRoleArn", {})
+
+
+def test_workflow_role_carries_managed_policies_and_the_boundary() -> None:
+    arn = "arn:aws:iam::aws:policy/AmazonBedrockLimitedAccess"
+    boundary = "arn:aws:iam::123456789012:policy/workload-boundary"
+    t = synth(
+        {
+            "aws": {
+                "permissions_boundary": boundary,
+                "workflow_role": {"kind": "create", "managed_policies": [arn]},
+            }
+        }
+    )["n8n"]
+    role = next(iter(_workflow_roles(t).values()))["Properties"]
+    assert arn in json.dumps(role["ManagedPolicyArns"])
+    assert "PermissionsBoundary" in role
+
+
+@pytest.mark.parametrize("name", ["minimal", "ec2-capacity"])
+def test_task_role_may_assume_the_workflow_role_on_fargate_and_ec2_hosts(
+    name: str,
+) -> None:
+    assert _assumes(sample(name)["n8n"], "WorkflowRole")
+
+
+def _assumes(template: Template, target: str) -> bool:
+    for policy in template.find_resources("AWS::IAM::Policy").values():
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]:
+            if statement["Action"] == "sts:AssumeRole" and target in json.dumps(
+                statement["Resource"]
+            ):
+                return True
+    return False
+
+
+def test_existing_workflow_role_creates_no_role_and_grants_assume_role() -> None:
+    arn = "arn:aws:iam::123456789012:role/platform-n8n-workflows"
+    t = synth({"aws": {"workflow_role": {"kind": "existing", "role_arn": arn}}})["n8n"]
+    assert not _workflow_roles(t)
+    assert _assumes(t, arn)
+    assert arn in json.dumps(t.to_json()["Outputs"]["WorkflowRoleArn"])
+    assert "TaskRoleArn" in t.to_json()["Outputs"]
+
+
+def test_no_workflow_role_creates_nothing_and_leaves_system_credentials_off() -> None:
+    t = synth({"aws": {"workflow_role": {"kind": "none"}}})["n8n"]
+    assert not _workflow_roles(t)
+    assert "WorkflowRoleArn" not in t.to_json().get("Outputs", {})
+    assert "N8N_AWS_SYSTEM_CREDENTIALS_ACCESS_ENABLED" not in json.dumps(t.to_json())
+
+
+def test_system_credentials_are_enabled_on_every_n8n_role_with_a_workflow_role() -> (
+    None
+):
+    from n8n_on_aws.plan import build_plan
+
+    name = "N8N_AWS_SYSTEM_CREDENTIALS_ACCESS_ENABLED"
+    result = load(FIXTURES / "queue-workers.yaml")
+    assert result.deployment is not None
+    roles = build_plan(result.deployment).roles
+    assert len(roles) > 1
+    assert all(r.env[name] == "true" for r in roles)
+    off = check({"aws": {"workflow_role": {"kind": "none"}}})
+    assert off.deployment is not None
+    assert all(name not in r.env for r in build_plan(off.deployment).roles)
+
+
+def test_bedrock_runtime_endpoint_is_opt_in() -> None:
+    network = synth(
+        {"network": {"vpc": {"endpoints": ["bedrock-runtime"], "nat": "single"}}}
+    )
+    endpoints = network["network"].find_resources("AWS::EC2::VPCEndpoint")
+    assert any("bedrock-runtime" in json.dumps(e) for e in endpoints.values())
+    plain = synth({})["network"].find_resources("AWS::EC2::VPCEndpoint")
+    assert not any("bedrock-runtime" in json.dumps(e) for e in plain.values())

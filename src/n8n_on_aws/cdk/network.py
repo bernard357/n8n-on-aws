@@ -22,6 +22,7 @@ _INTERFACE_ENDPOINTS: dict[str, list[ec2.InterfaceVpcEndpointAwsService]] = {
     "logs": [ec2.InterfaceVpcEndpointAwsService.CLOUDWATCH_LOGS],
     "secretsmanager": [ec2.InterfaceVpcEndpointAwsService.SECRETS_MANAGER],
     "sts": [ec2.InterfaceVpcEndpointAwsService.STS],
+    "bedrock-runtime": [ec2.InterfaceVpcEndpointAwsService.BEDROCK_RUNTIME],
 }
 
 

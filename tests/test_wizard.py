@@ -60,6 +60,36 @@ def test_defaults_give_the_smallest_file() -> None:
     assert draft.text.startswith("# yaml-language-server: $schema=")
 
 
+def test_the_workflow_role_is_created_unless_said_otherwise() -> None:
+    draft, ask = run(COMMUNITY)
+    assert "workflow_role" in ask.asked
+    assert "workflow_role" not in draft.data["aws"]
+    assert "N8N_AWS_SYSTEM_CREDENTIALS_ACCESS_ENABLED" in (
+        build_plan(draft.result.deployment).roles[0].env  # type: ignore[arg-type]
+    )
+
+
+def test_the_workflow_role_can_be_reused_or_turned_off() -> None:
+    arn = "arn:aws:iam::123456789012:role/platform-n8n-workflows"
+    draft, ask = run(
+        {**COMMUNITY, "workflow_role": "existing", "workflow_role_arn": arn}
+    )
+    assert draft.data["aws"]["workflow_role"] == {"kind": "existing", "role_arn": arn}
+    assert "workflow_role" in draft.text and "AWS (Assume Role)" in draft.text
+    draft, _ = run({**COMMUNITY, "workflow_role": "none"})
+    assert draft.data["aws"]["workflow_role"] == {"kind": "none"}
+
+
+def test_a_workflow_role_arn_must_be_a_role() -> None:
+    with pytest.raises(ValueError, match="workflow_role_arn"):
+        run({**COMMUNITY, "workflow_role": "existing", "workflow_role_arn": "x"})
+
+
+def test_no_workflow_role_question_on_eks() -> None:
+    _, ask = run({**COMMUNITY, "platform": "eks", "zone.text": "example.com"})
+    assert "workflow_role" not in ask.asked
+
+
 def test_every_written_key_is_a_real_choice() -> None:
     draft, _ = run(
         {
@@ -367,8 +397,8 @@ def test_cli_init_writes_a_valid_file(
 ) -> None:
     target = tmp_path / "n8n.yaml"
     # name, region, version, size, edition, purpose, accept, environment,
-    # platform, network, database, ingress, domain?, wall, waf?, budget
-    answers = "demo\neu-west-3\n\n\n\n\ny\n\n\n\n\n\nn\n\nn\nnone\n"
+    # platform, workflow role, network, database, ingress, domain?, wall, waf?, budget
+    answers = "demo\neu-west-3\n\n\n\n\ny\n\n\n\n\n\n\nn\n\nn\nnone\n"
     code, text = _cli(
         ["init", "--offline", "-o", str(target), "--yes"], answers, monkeypatch
     )

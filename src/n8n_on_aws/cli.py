@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, TextIO
 from .config import LoadResult, load
 from .config.models import Deployment
 from .config.rules import Finding
-from .plan import Plan, build_plan
+from .plan import Plan, build_plan, workflow_role_arn
 
 if TYPE_CHECKING:
     from .finops.estimate import Estimate
@@ -54,6 +54,22 @@ def _summary(path: str, result: LoadResult, out: TextIO) -> None:
     _print_findings(result.findings, out)
 
 
+def _print_trust(d: Deployment, out: TextIO) -> None:
+    """The statement to add to an existing workflow role, so that n8n may assume it."""
+    if not d.has_workflow_role or d.aws.workflow_role.kind != "existing":
+        return
+    statement = {
+        "Effect": "Allow",
+        "Principal": {"AWS": "<TaskRoleArn, an output of the stack after deploy>"},
+        "Action": "sts:AssumeRole",
+    }
+    print(
+        f"\nAdd this statement to the trust policy of {d.aws.workflow_role.role_arn}:",
+        file=out,
+    )
+    print(json.dumps(statement, indent=2), file=out)
+
+
 def _print_plan(plan: Plan, show_env: bool, out: TextIO) -> None:
     print(
         f"\nDeployment {plan.name}  (profile {plan.profile}, {plan.environment})",
@@ -80,6 +96,8 @@ def _print_plan(plan: Plan, show_env: bool, out: TextIO) -> None:
             "  n8n metrics : CloudWatch agent on main, namespace n8n-on-aws",
             file=out,
         )
+    if plan.workflow_role:
+        print(f"  workflows   : assume {plan.workflow_role}", file=out)
     print("  roles:", file=out)
     for role in plan.roles:
         replicas = (
@@ -234,6 +252,7 @@ def cmd_plan(args: argparse.Namespace, out: TextIO) -> int:
         return EXIT_INVALID
     plan = build_plan(result.deployment)
     _print_plan(plan, args.show_env, out)
+    _print_trust(result.deployment, out)
     cost = _cost(result.deployment, plan)
     if want_cost:
         _print_cost(cost, out)
@@ -336,6 +355,8 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
         if hint:
             print(hint, file=sys.stderr)
             return EXIT_INVALID
+        if not _detach_leftovers(result.deployment, args, out):
+            return EXIT_INVALID
     if shutil.which("npx") is None:
         print(
             "error: npx not found; install Node.js to run the CDK CLI", file=sys.stderr
@@ -398,7 +419,24 @@ def _run_cdk(verb: str, args: argparse.Namespace, out: TextIO) -> int:
                 file=out,
             )
     out.flush()
-    return subprocess.call(command)
+    code = subprocess.call(command)
+    if verb == "deploy" and code == 0:
+        _print_workflow_role(result.deployment, out)
+    return code
+
+
+def _print_workflow_role(d: Deployment, out: TextIO) -> None:
+    arn = workflow_role_arn(d)
+    if arn is None:
+        return
+    print(f"\nWorkflow role: {arn}", file=out)
+    print(
+        "In n8n, create an AWS (Assume Role) credential, tick Use system "
+        "credentials, and paste this ARN as the role ARN.",
+        file=out,
+    )
+    _print_trust(d, out)
+    out.flush()
 
 
 def cmd_diff(args: argparse.Namespace, out: TextIO) -> int:
@@ -448,6 +486,77 @@ def _confirmed(question: str, args: argparse.Namespace, out: TextIO) -> bool | N
         )
         return None
     return input().strip().lower() in ("y", "yes")
+
+
+def _words(run: subprocess.CompletedProcess[str]) -> list[str]:
+    if run.returncode != 0:
+        return []
+    return [w for w in run.stdout.split() if w != "None"]
+
+
+def _workflow_role_leftovers(d: Deployment) -> tuple[str, list[str], list[str]]:
+    """Policies attached outside the stack to the workflow role: managed, inline."""
+    spec = d.aws.workflow_role
+    if spec.kind != "create" or shutil.which("aws") is None:
+        return "", [], []
+    role = f"{d.name}-workflows"
+    attached = _words(
+        _aws(
+            "iam",
+            "list-attached-role-policies",
+            "--role-name",
+            role,
+            "--query",
+            "AttachedPolicies[].PolicyArn",
+            "--output",
+            "text",
+        )
+    )
+    inline = _words(
+        _aws(
+            "iam",
+            "list-role-policies",
+            "--role-name",
+            role,
+            "--query",
+            "PolicyNames",
+            "--output",
+            "text",
+        )
+    )
+    return role, [a for a in attached if a not in spec.managed_policies], inline
+
+
+def _detach_leftovers(d: Deployment, args: argparse.Namespace, out: TextIO) -> bool:
+    """Detach what was added to the workflow role outside the stack, once approved.
+
+    CloudFormation cannot delete a role that still carries such policies. Returns
+    False when ``destroy`` must stop.
+    """
+    role, attached, inline = _workflow_role_leftovers(d)
+    if not attached and not inline:
+        return True
+    print(
+        f"The role {role} carries policies that the stack did not attach, and "
+        "CloudFormation cannot delete it with them:",
+        file=out,
+    )
+    for name in [*attached, *inline]:
+        print(f"  {name}", file=out)
+    answer = _confirmed("Detach them and destroy? [y/N] ", args, out)
+    if not answer:
+        print(
+            f"hint: detach them from {role} yourself, or run destroy again and "
+            "answer y (or add --yes). Managed policies are only detached; inline "
+            "policies are deleted",
+            file=sys.stderr,
+        )
+        return False
+    for arn in attached:
+        _aws("iam", "detach-role-policy", "--role-name", role, "--policy-arn", arn)
+    for name in inline:
+        _aws("iam", "delete-role-policy", "--role-name", role, "--policy-name", name)
+    return True
 
 
 def _stack_prefixes(d: Deployment) -> list[str]:

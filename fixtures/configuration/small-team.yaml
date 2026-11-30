@@ -8,6 +8,10 @@ profile: small
 aws:
   region: eu-west-1
   tags: {owner: it-ops, cost-center: automation}
+  workflow_role:
+    kind: create
+    managed_policies:
+      - arn:aws:iam::aws:policy/AmazonBedrockLimitedAccess
 
 n8n:
   version: "2.37.1"

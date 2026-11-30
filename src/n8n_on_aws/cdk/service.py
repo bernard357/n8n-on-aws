@@ -171,6 +171,7 @@ class ServiceStack(EdgeFront):
             self.key.grant_encrypt_decrypt(self.task_role)
         if self.data.file_system is not None:
             self.data.file_system.grant_read_write(self.task_role)
+        self.workflow_role_arn = self._workflow_role()
         self.metrics_logs: logs.LogGroup | None = None
         if self.plan.metrics_agent:
             self.metrics_logs = logs.LogGroup(
@@ -186,6 +187,35 @@ class ServiceStack(EdgeFront):
                 "logs:PutLogEvents",
                 "logs:DescribeLogStreams",
             )
+
+    def _workflow_role(self) -> str | None:
+        """The role that workflows assume to reach AWS services, or its ARN."""
+        d = self.d
+        spec = d.aws.workflow_role
+        if spec.kind == "none":
+            return None
+        if spec.kind == "existing":
+            self.task_role.add_to_policy(
+                iam.PolicyStatement(
+                    actions=["sts:AssumeRole"], resources=[spec.role_arn]
+                )
+            )
+            return spec.role_arn
+        role = iam.Role(
+            self,
+            "WorkflowRole",
+            role_name=f"{d.name}-workflows",
+            assumed_by=self.task_role,
+            description=f"Assumed by the workflows of {d.name}",
+            managed_policies=[
+                iam.ManagedPolicy.from_managed_policy_arn(
+                    self, f"WorkflowPolicy{index}", arn
+                )
+                for index, arn in enumerate(spec.managed_policies)
+            ],
+        )
+        role.grant_assume_role(self.task_role)
+        return role.role_arn
 
     def _ec2_capacity(self, cluster: ecs.Cluster) -> None:
         """Auto Scaling groups of ECS-optimized hosts, one capacity provider each.
@@ -1001,6 +1031,20 @@ class ServiceStack(EdgeFront):
 
     def _outputs(self) -> None:
         cdk.CfnOutput(self, "Url", value=self.url, description="n8n editor URL")
+        if self.workflow_role_arn is not None:
+            cdk.CfnOutput(
+                self,
+                "WorkflowRoleArn",
+                value=self.workflow_role_arn,
+                description="Role for the n8n credential AWS (Assume Role)",
+            )
+            if self.d.aws.workflow_role.kind == "existing":
+                cdk.CfnOutput(
+                    self,
+                    "TaskRoleArn",
+                    value=self.task_role.role_arn,
+                    description="Principal to trust in the existing workflow role",
+                )
         if self.distribution is not None:
             cdk.CfnOutput(
                 self, "DistributionId", value=self.distribution.distribution_id

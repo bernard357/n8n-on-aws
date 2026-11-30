@@ -10,6 +10,9 @@ aws:
   account: "123456789012"
   region: eu-west-1
   permissions_boundary: arn:aws:iam::123456789012:policy/workload-boundary
+  workflow_role:
+    kind: existing
+    role_arn: arn:aws:iam::123456789012:role/platform-n8n-workflows
 
 n8n:
   version: "2.37.1"

@@ -7,6 +7,7 @@ silently. Cross-field rules (topology, licence, FinOps) live in ``rules.py``.
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -61,12 +62,45 @@ KmsKey = Annotated[
 ]
 
 
+class CreatedWorkflowRole(Strict):
+    """The role ``<name>-workflows``, with no permission unless policies are listed."""
+
+    kind: Literal["create"] = "create"
+    managed_policies: list[str] = Field(
+        default_factory=list,
+        description="ARNs of IAM managed policies to attach to the role",
+    )
+
+    @model_validator(mode="after")
+    def _arns(self) -> CreatedWorkflowRole:
+        for arn in self.managed_policies:
+            if not re.match(r"^arn:aws[a-z-]*:iam::(\d{12}|aws):policy/", arn):
+                raise ValueError(f"'{arn}' is not an IAM managed policy ARN")
+        return self
+
+
+class ExistingWorkflowRole(Strict):
+    kind: Literal["existing"]
+    role_arn: str = Field(pattern=r"^arn:aws[a-z-]*:iam::\d{12}:role/")
+
+
+class NoWorkflowRole(Strict):
+    kind: Literal["none"]
+
+
+WorkflowRole = Annotated[
+    CreatedWorkflowRole | ExistingWorkflowRole | NoWorkflowRole,
+    Field(discriminator="kind"),
+]
+
+
 class Aws(Strict):
     account: str | None = Field(None, pattern=r"^\d{12}$")
     region: str | None = Field(None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
     tags: dict[str, str] = Field(default_factory=dict)
     permissions_boundary: str | None = Field(None, pattern=r"^arn:aws[a-z-]*:iam::")
     kms_key: KmsKey = Field(default_factory=AwsManagedKey)
+    workflow_role: WorkflowRole = Field(default_factory=CreatedWorkflowRole)
 
 
 # ----------------------------------------------------------------------- n8n
@@ -280,7 +314,7 @@ class Runtime(Strict):
 
 # ------------------------------------------------------------------- network
 
-Endpoint = Literal["s3", "ecr", "logs", "secretsmanager", "sts"]
+Endpoint = Literal["s3", "ecr", "logs", "secretsmanager", "sts", "bedrock-runtime"]
 Nat = Literal["none", "instance", "single", "per-az"]
 
 
@@ -729,6 +763,11 @@ class Deployment(Strict):
     def is_queued(self) -> bool:
         """True when n8n runs in queue mode (workers pull from Redis)."""
         return self.topology.mode != "single"
+
+    @property
+    def has_workflow_role(self) -> bool:
+        """True when workflows may assume a role (ECS only; EKS is not synthesized)."""
+        return self.runtime.platform == "ecs" and self.aws.workflow_role.kind != "none"
 
     @property
     def binary_mode(self) -> str:

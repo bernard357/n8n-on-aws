@@ -67,6 +67,7 @@ class Plan(BaseModel):
     metrics_agent: bool = False
     dashboard: bool = False
     alarm_emails: list[str] = Field(default_factory=list)
+    workflow_role: str | None = None
     findings: list[Finding] = Field(default_factory=list)
 
 
@@ -224,6 +225,8 @@ def _common_env(d: Deployment) -> tuple[dict[str, str], dict[str, SecretRef]]:
 
     if d.topology.mode == "multi-main":
         env["N8N_MULTI_MAIN_SETUP_ENABLED"] = "true"
+    if d.has_workflow_role:
+        env["N8N_AWS_SYSTEM_CREDENTIALS_ACCESS_ENABLED"] = "true"
     secrets.update(n8n.secret_env)
     return env, secrets
 
@@ -243,6 +246,16 @@ def _apply_user_env(
         )
     for role in roles:
         role.env.update(user_env)
+
+
+def workflow_role_arn(d: Deployment) -> str | None:
+    """The role that workflows assume; the account shows as a placeholder if unset."""
+    spec = d.aws.workflow_role
+    if not d.has_workflow_role:
+        return None
+    if spec.kind == "existing":
+        return spec.role_arn
+    return f"arn:aws:iam::{d.aws.account or '${account}'}:role/{d.name}-workflows"
 
 
 def build_plan(d: Deployment, findings: list[Finding] | None = None) -> Plan:
@@ -361,5 +374,6 @@ def build_plan(d: Deployment, findings: list[Finding] | None = None) -> Plan:
         metrics_agent=d.collects_metrics,
         dashboard=d.observability.dashboard.enabled,
         alarm_emails=list(d.observability.alarms.email),
+        workflow_role=workflow_role_arn(d),
         findings=all_findings,
     )

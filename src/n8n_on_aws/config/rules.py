@@ -472,6 +472,18 @@ def memory_floor(d: Deployment) -> Iterator[Finding]:
 
 
 @rule
+def workflow_role_shared(d: Deployment) -> Iterator[Finding]:
+    if d.has_workflow_role:
+        yield _info(
+            "T23",
+            "aws.workflow_role",
+            "every n8n user who can create credentials can use the workflow role",
+            "attach to it only the policies that all your n8n users may use, "
+            "or set aws.workflow_role.kind to none",
+        )
+
+
+@rule
 def eks_egress(d: Deployment) -> Iterator[Finding]:
     vpc = d.network.vpc
     if d.runtime.platform == "eks" and vpc.kind == "create" and vpc.nat == "none":

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from n8n_on_aws.config.rules import fargate_size_ok
 
-from .conftest import check, codes
+from .conftest import FIXTURES, check, codes
 
 DOMAIN = {
     "domain": "n8n.example.com",
@@ -459,3 +459,40 @@ def test_t22_memory_under_the_floor_warns() -> None:
         check({"topology": {"main": {"cpu": 512, "memory": 1024}}}), "warning"
     )
     assert "T22" not in codes(check(), "warning")
+
+
+def test_t23_workflow_role_is_shared_by_every_credential_author() -> None:
+    assert "T23" in codes(check(), "info")
+    assert "T23" in codes(check({"aws": {"workflow_role": {"kind": "create"}}}), "info")
+    assert "T23" not in codes(
+        check({"aws": {"workflow_role": {"kind": "none"}}}), "info"
+    )
+
+
+def test_f3_counts_the_bedrock_runtime_endpoint() -> None:
+    vpc = {"endpoints": ["ecr", "logs", "bedrock-runtime"]}
+    found = [
+        f
+        for f in check({"network": {"vpc": vpc}}).findings
+        if f.code == "F3" and f.path == "network.vpc.endpoints"
+    ]
+    assert found and "3 interface endpoints" in found[0].message
+
+
+def test_workflow_role_policies_must_be_managed_policy_arns() -> None:
+    bad = {"aws": {"workflow_role": {"kind": "create", "managed_policies": ["Admin"]}}}
+    assert not check(bad).ok
+
+
+def test_c1_workflow_role_on_eks() -> None:
+    from n8n_on_aws.cdk import synthesis_findings
+    from n8n_on_aws.config import load
+
+    def codes_of(*sets: str) -> set[str]:
+        result = load(FIXTURES / "eks-new-cluster.yaml", list(sets))
+        assert result.deployment is not None, result.findings
+        return {f.code for f in synthesis_findings(result.deployment)}
+
+    assert "C1" not in codes_of(), "the default role stays off on EKS"
+    assert "C1" in codes_of("aws.workflow_role.kind=create")
+    assert "C1" not in codes_of("aws.workflow_role.kind=none")

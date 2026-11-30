@@ -6,6 +6,8 @@ apiVersion: n8n-on-aws/v1
 name: n8n-nano
 profile: nano
 environment: dev
+aws:
+  workflow_role: {kind: none}
 
 n8n:
   version: "2.37.1"

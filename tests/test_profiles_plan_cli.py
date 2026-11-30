@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
+import types
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from n8n_on_aws.cli import main
 from n8n_on_aws.config import set_override
@@ -249,3 +253,124 @@ def test_serverless_queue_uses_a_plain_tls_client() -> None:
     assert env["QUEUE_BULL_REDIS_TLS"] == "true"
     assert env["QUEUE_BULL_PREFIX"] == "{n8n}"
     assert "QUEUE_BULL_REDIS_CLUSTER_NODES" not in env
+
+
+# ---------------------------------------------------------- workflow role
+def _plan_text(*arguments: str) -> str:
+    out = io.StringIO()
+    assert main(["plan", *arguments], out) == 0
+    return out.getvalue()
+
+
+def test_plan_prints_the_workflow_role_arn() -> None:
+    text = _plan_text("-f", str(FIXTURES / "small-team.yaml"))
+    assert "assume arn:aws:iam::${account}:role/n8n-team-workflows" in text
+    assert "Add this statement" not in text
+
+
+def test_plan_prints_the_trust_statement_of_an_existing_role() -> None:
+    text = _plan_text("-f", str(FIXTURES / "existing-landing-zone.yaml"))
+    arn = "arn:aws:iam::123456789012:role/platform-n8n-workflows"
+    assert f"assume {arn}" in text
+    assert f"Add this statement to the trust policy of {arn}" in text
+    assert '"Action": "sts:AssumeRole"' in text and "TaskRoleArn" in text
+
+
+def test_plan_prints_no_workflow_role_when_it_is_off() -> None:
+    assert "workflows   :" not in _plan_text("-f", str(FIXTURES / "nano.yaml"))
+
+
+class _Iam:
+    """The AWS CLI as ``destroy`` sees the workflow role."""
+
+    def __init__(self, attached: str, inline: str = "") -> None:
+        self.attached, self.inline, self.calls = attached, inline, []
+
+    def __call__(self, *arguments: str) -> Any:
+        self.calls.append(list(arguments))
+        stdout = ""
+        if "list-attached-role-policies" in arguments:
+            stdout = self.attached
+        elif "list-role-policies" in arguments:
+            stdout = self.inline
+        return subprocess.CompletedProcess(list(arguments), 0, stdout, "")
+
+    def verbs(self) -> list[str]:
+        return [c[1] for c in self.calls]
+
+
+BEDROCK = "arn:aws:iam::aws:policy/AmazonBedrockLimitedAccess"
+CONSOLE = "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"
+
+
+def _destroy(
+    monkeypatch: pytest.MonkeyPatch, iam: _Iam, *arguments: str
+) -> tuple[int, list[Any], io.StringIO]:
+    from n8n_on_aws import cli
+
+    cdk: list[Any] = []
+    monkeypatch.setattr(cli, "_aws", iam)
+    monkeypatch.setattr(cli.shutil, "which", lambda _: "/usr/bin/tool")
+    monkeypatch.setattr(cli.subprocess, "call", lambda c: cdk.append(c) or 0)
+    out = io.StringIO()
+    path = str(FIXTURES / "small-team.yaml")
+    code = main(
+        [
+            "destroy",
+            "-f",
+            path,
+            "--set",
+            "database.deletion_protection=false",
+            *arguments,
+        ],
+        out,
+    )
+    return code, cdk, out
+
+
+@pytest.mark.real_leftovers
+def test_destroy_ignores_the_policies_the_stack_attached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    iam = _Iam(BEDROCK)
+    code, cdk, _ = _destroy(monkeypatch, iam, "--yes")
+    assert code == 0 and len(cdk) == 1
+    assert "detach-role-policy" not in iam.verbs()
+
+
+@pytest.mark.real_leftovers
+def test_destroy_stops_with_a_hint_without_a_terminal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    iam = _Iam(f"{BEDROCK}\t{CONSOLE}")
+    code, cdk, out = _destroy(monkeypatch, iam)
+    assert code == 1 and cdk == []
+    assert CONSOLE in out.getvalue() and BEDROCK not in out.getvalue()
+    assert "add --yes" in capsys.readouterr().err
+    assert "detach-role-policy" not in iam.verbs()
+
+
+@pytest.mark.real_leftovers
+def test_destroy_stops_with_a_hint_when_declined(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.stdin", types.SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda *_: "n")
+    code, cdk, _ = _destroy(monkeypatch, _Iam(CONSOLE))
+    assert code == 1 and cdk == []
+    assert "n8n-team-workflows yourself" in capsys.readouterr().err
+
+
+@pytest.mark.real_leftovers
+def test_destroy_detaches_what_the_stack_did_not_attach_after_confirmation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    iam = _Iam(f"{BEDROCK} {CONSOLE}", "scratch")
+    code, cdk, _ = _destroy(monkeypatch, iam, "--yes")
+    assert code == 0 and len(cdk) == 1
+    detached = [c for c in iam.calls if c[1] == "detach-role-policy"]
+    assert [c[c.index("--policy-arn") + 1] for c in detached] == [CONSOLE]
+    deleted = [c for c in iam.calls if c[1] == "delete-role-policy"]
+    assert [c[c.index("--policy-name") + 1] for c in deleted] == ["scratch"]
+    assert all("n8n-team-workflows" in c for c in detached + deleted)

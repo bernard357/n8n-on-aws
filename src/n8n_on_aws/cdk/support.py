@@ -45,6 +45,14 @@ def _eks_findings(d: Deployment) -> list[Finding]:
                 "n8n metrics are not published to CloudWatch on EKS; ignored",
             )
         )
+    if "workflow_role" in d.aws.model_fields_set and d.aws.workflow_role.kind != "none":
+        findings.append(
+            _not_yet(
+                "aws.workflow_role",
+                "the workflow role on EKS (n8n's system credentials do not "
+                "handle Pod Identity)",
+            )
+        )
     return findings
 
 

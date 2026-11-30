@@ -47,3 +47,14 @@ def codes(result: LoadResult, level: str = "error") -> set[str]:
 @pytest.fixture
 def base() -> dict[str, Any]:
     return copy.deepcopy(BASE)
+
+
+@pytest.fixture(autouse=True)
+def _no_iam_lookup(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``destroy`` looks at the workflow role; no test may reach a real account."""
+    from n8n_on_aws import cli
+
+    if "real_leftovers" not in request.keywords:
+        monkeypatch.setattr(cli, "_workflow_role_leftovers", lambda d: ("", [], []))

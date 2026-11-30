@@ -284,6 +284,28 @@
             }
           ],
           "title": "Kms Key"
+        },
+        "workflow_role": {
+          "discriminator": {
+            "mapping": {
+              "create": "#/$defs/CreatedWorkflowRole",
+              "existing": "#/$defs/ExistingWorkflowRole",
+              "none": "#/$defs/NoWorkflowRole"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CreatedWorkflowRole"
+            },
+            {
+              "$ref": "#/$defs/ExistingWorkflowRole"
+            },
+            {
+              "$ref": "#/$defs/NoWorkflowRole"
+            }
+          ],
+          "title": "Workflow Role"
         }
       },
       "title": "Aws",
@@ -641,7 +663,8 @@
               "ecr",
               "logs",
               "secretsmanager",
-              "sts"
+              "sts",
+              "bedrock-runtime"
             ],
             "type": "string"
           },
@@ -650,6 +673,28 @@
         }
       },
       "title": "CreatedVpc",
+      "type": "object"
+    },
+    "CreatedWorkflowRole": {
+      "additionalProperties": false,
+      "description": "The role ``<name>-workflows``, with no permission unless policies are listed.",
+      "properties": {
+        "kind": {
+          "const": "create",
+          "default": "create",
+          "title": "Kind",
+          "type": "string"
+        },
+        "managed_policies": {
+          "description": "ARNs of IAM managed policies to attach to the role",
+          "items": {
+            "type": "string"
+          },
+          "title": "Managed Policies",
+          "type": "array"
+        }
+      },
+      "title": "CreatedWorkflowRole",
       "type": "object"
     },
     "Dashboard": {
@@ -1229,6 +1274,27 @@
         "arn"
       ],
       "title": "ExistingWaf",
+      "type": "object"
+    },
+    "ExistingWorkflowRole": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "existing",
+          "title": "Kind",
+          "type": "string"
+        },
+        "role_arn": {
+          "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role/",
+          "title": "Role Arn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "role_arn"
+      ],
+      "title": "ExistingWorkflowRole",
       "type": "object"
     },
     "ExistingZone": {
@@ -1852,6 +1918,21 @@
         }
       },
       "title": "NoWaf",
+      "type": "object"
+    },
+    "NoWorkflowRole": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "none",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "NoWorkflowRole",
       "type": "object"
     },
     "NoZone": {

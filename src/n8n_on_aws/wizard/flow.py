@@ -63,6 +63,9 @@ PURPOSES = [
 ]
 
 
+ROLE_ARN = re.compile(r"^arn:aws[a-z-]*:iam::\d{12}:role/")
+
+
 def _csv(text: str) -> list[str]:
     return [part.strip() for part in text.split(",") if part.strip()]
 
@@ -143,6 +146,7 @@ class Flow:
         self.edition()
         self.environment()
         self.platform()
+        self.workflow_role()
         self.network()
         self.database()
         self.queue()
@@ -285,6 +289,42 @@ class Flow:
                 "office-hours",
                 "services scale to zero at night and on weekends",
             )
+
+    def workflow_role(self) -> None:
+        """A role that workflows assume to reach AWS services such as Bedrock."""
+        if self.data.get("runtime", {}).get("platform") == "eks":
+            return
+        kind = self.ask.choose(
+            "workflow_role",
+            "Role for workflows to reach AWS services such as Bedrock?",
+            [
+                Choice(
+                    value="create",
+                    label="create <name>-workflows, with no permission until you "
+                    "attach policies",
+                ),
+                Choice(value="existing", label="reuse a role that you manage"),
+                Choice(value="none", label="none: workflows use access keys"),
+            ],
+            "create",
+        )
+        if kind == "create":
+            return
+        spec: dict[str, str] = {"kind": kind}
+        if kind == "existing":
+            spec["role_arn"] = self.ask.text(
+                "workflow_role_arn",
+                "ARN of the role",
+                "",
+                lambda v: (
+                    None
+                    if ROLE_ARN.match(v)
+                    else "an ARN such as arn:aws:iam::123456789012:role/n8n-workflows"
+                ),
+            )
+        self.set(
+            "aws.workflow_role", spec, "the role of the AWS (Assume Role) credential"
+        )
 
     def platform(self) -> None:
         platform = self.ask.choose(

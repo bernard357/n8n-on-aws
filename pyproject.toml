@@ -64,6 +64,7 @@ select = ["E", "F", "I", "UP", "B", "W"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_leftovers: let destroy look at the workflow role through the stubbed AWS CLI"]
 
 [tool.coverage.run]
 source = ["src/n8n_on_aws"]
