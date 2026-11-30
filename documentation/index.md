@@ -5,6 +5,9 @@ hero:
   name: n8n-on-aws
   text: One YAML file, every shade of n8n on AWS
   tagline: A configuration-driven CLI that turns a typed, validated YAML file into AWS CDK stacks, from one Fargate task to multi-main HA.
+  image:
+    src: /hero.png
+    alt: A house painted in shades of blue, next to a fan of color swatches labeled nano, small and queue
   actions:
     - theme: brand
       text: Getting started
