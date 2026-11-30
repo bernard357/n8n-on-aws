@@ -8,10 +8,11 @@
   - the configuration reference is now a key-by-key table per section, and its design principles moved to `configuration-design-workbook.md`; the EKS section and the restore runbook became guides
   - the finding codes moved out of the CLI reference into `finding-codes.md`
   - `tests/test_docs.py` fails when a key of the schema is missing from the reference, or a finding code is missing from `finding-codes.md`
-  - the six design pages lose their numbers, `§` references, research markers and hard wrapping, gain front matter and an opening that states the question and the decision, and the open questions became closed answers or issues #22 and #23
+  - the six design pages lose their numbers, `§` references, research markers and hard wrapping, gain front matter and an opening that states the question and the decision, and the open questions became closed answers or issue #23
   - `cli-design-workbook.md` and `shapes.md` match the code: `status`, `samples` and `--require-approval` are marked as never built, the shapes are ordered by cost, and every cost comes from `plan --cost` in us-east-1
   - `license` replaces `licence`, and shell blocks have no `$` prompt
   - the README links to the site for the runtimes, the shapes and the operation
+  - the hint of finding `T8` no longer says that `origin: alb` encrypts the hop from CloudFront: both origins use plain HTTP, and the VPC origin only keeps the hop inside the VPC
 
 ## v261130
 

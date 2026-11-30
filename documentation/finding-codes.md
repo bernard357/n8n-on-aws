@@ -38,7 +38,7 @@ The path in each finding is the key to change. See the [configuration reference]
 | `T5` | error | EKS needs a domain, and the `task` origin is an ECS feature | Set `ingress.domain` and use `origin: alb` |
 | `T6` | error | `alb-oidc` needs an `oidc` block, `ip-allowlist` needs `allowed_cidrs` narrower than `0.0.0.0/0`, and a managed web ACL on CloudFront has global scope | Add the missing block or narrow the list |
 | `T7` | error | `cloudfront-cognito` needs `ingress.kind: cloudfront` and a domain of yours | Set both, or use `alb-cognito` with an ALB |
-| `T8` | info, error | With `origin: task`, the hop to the task is plain HTTP; the `task` origin cannot route topologies with several roles | Use `origin: alb` for encryption end to end or for `split` |
+| `T8` | info, error | With `origin: task`, the hop to the task is plain HTTP; the `task` origin cannot route topologies with several roles | Use `origin: alb` to keep the hop inside your VPC, and for `split`. Both origins use plain HTTP between CloudFront and n8n |
 | `T9` | error | A private n8n needs an internal ALB, and a domain needs a certificate | Set `kind: alb`, or add a certificate |
 | `T10` | error | The ingress needs at least 2 public subnets | List them under `network.vpc.public_subnets` |
 | `T11` | error | The CPU and memory pair is not a valid Fargate size | Pick a pair such as 512/1024 or 1024/2048 |

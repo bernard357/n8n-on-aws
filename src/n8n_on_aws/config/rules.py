@@ -267,7 +267,8 @@ def task_origin(d: Deployment) -> Iterator[Finding]:
         "ingress.cloudfront.origin",
         "the hop from CloudFront to the task is plain HTTP, restricted to "
         "CloudFront's address ranges",
-        "use origin alb if traffic must be encrypted end to end",
+        "origin alb keeps the hop inside your VPC but is plain HTTP too; "
+        "the tool does not encrypt the hop",
     )
 
 

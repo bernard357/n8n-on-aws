@@ -33,7 +33,7 @@ Read it to see where the money goes, why `nano` costs about $4 and `split-webhoo
 
 **CloudFront origin choices**
 
-- `origin: task`: the main Fargate task gets a public IP in a public subnet. Its security group admits only the CloudFront origin-facing managed prefix list. An EventBridge rule plus a small Lambda keeps an `origin.<domain>` DNS record pointed at the task's current IP. **No ALB and no NAT gateway**, which is the cheapest path. Limits: one main replica, and a short outage on task replacement. CloudFront-to-origin TLS would need a certificate on the task, so the hop is plain HTTP, restricted to CloudFront's address ranges, with the info finding `T8`. A Caddy sidecar is tracked in [issue 22](https://github.com/bernard357/n8n-on-aws/issues/22).
+- `origin: task`: the main Fargate task gets a public IP in a public subnet. Its security group admits only the CloudFront origin-facing managed prefix list. An EventBridge rule plus a small Lambda keeps an `origin.<domain>` DNS record pointed at the task's current IP. **No ALB and no NAT gateway**, which is the cheapest path. Limits: one main replica, and a short outage on task replacement. CloudFront-to-origin TLS would need a certificate on the task, so the hop is plain HTTP, restricted to CloudFront's address ranges, with the info finding `T8`. The tool does not encrypt this hop, and `origin: alb` does not either: it keeps the hop inside your VPC, behind a VPC origin, but still uses HTTP on port 80.
 - `origin: alb`: CloudFront in front of the ALB, used for WAF/edge or global users at any scale. The ALB is internal, behind a CloudFront VPC origin.
 
 ## Cost cliffs {#cost-cliffs}
@@ -124,7 +124,7 @@ Table: monthly cost in USD from `plan --cost --set aws.region=us-east-1`, prices
 
 ## Decisions and follow-ups {#follow-ups}
 
-1. The hop from CloudFront to the task stays plain HTTP, restricted to the CloudFront prefix list. Encrypting it is tracked in [issue 22](https://github.com/bernard357/n8n-on-aws/issues/22).
+1. The hop from CloudFront to the origin is plain HTTP, restricted to the CloudFront prefix list, with `origin: task` and with `origin: alb`. The tool does not encrypt it for now. A Caddy sidecar with a Let's Encrypt certificate was considered and dropped, because it adds memory to a small task and a certificate to renew, and nobody asked for it.
 2. The estimator reads a dated price table that `make prices` refreshes from the AWS Price List API. This is done.
 3. How n8n starts after an ECS schedule scaled it to zero is tracked in [issue 23](https://github.com/bernard357/n8n-on-aws/issues/23).
 4. CloudWatch Application Signals was measured and is not worth a default. See [Application Signals](/application-signals-workbook).
