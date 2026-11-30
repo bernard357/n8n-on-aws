@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+
+## v261130
+
+First release. One YAML file becomes AWS CDK stacks for n8n, from one Fargate task to EKS and multi-main, with licence and FinOps rules, and the documentation is published as a site.
+
 - Documentation site and release preparation (#18):
   - the design notes move to `documentation/` and are published with VitePress on GitHub Pages;
     the market notes (landscape, target users, blog skeleton) move to the private repository
@@ -246,3 +251,9 @@
 - JSON Schema in `schema/n8n-on-aws.v1.json` for editor completion.
 - Nine sample configurations, from `minimal` to `enterprise-ha`, on ECS and EKS.
 - Research and design notes in `docs/research`.
+
+### Metrics
+
+- test coverage: 93% (339 tests)
+- python: 17371 lines (53 files)
+- markdown: 2048 lines (17 files)
