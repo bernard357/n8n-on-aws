@@ -3,7 +3,7 @@
 `n8n-on-aws` turns one YAML file into an n8n deployment on AWS (CDK in Python, then
 CloudFormation). This file is for an agent or agentic IDE **working in this
 repository**. What the tool does and how to use it is in [README.md](README.md). The
-design rationale is in [docs/research](docs/research). Link to those rather than
+design rationale is in [documentation](documentation). Link to those rather than
 restating them.
 
 ## The Makefile is the toolbox
@@ -22,7 +22,7 @@ restating them.
 Edit directly, run `make lint` and `make test`, and commit. The gate is
 non-negotiable. A change to the grammar touches four places together: the models
 (`config/models.py`), the rules (`config/rules.py`), the JSON Schema (`make schema`),
-and the grammar doc (`docs/research/04-configuration-grammar.md`). The samples must
+and the grammar doc (`documentation/configuration-reference.md`). The samples must
 keep validating.
 
 ## Git workflow

@@ -1,6 +1,16 @@
 # Changes
 
 ## Unreleased
+- Documentation site and release preparation (#18):
+  - the design notes move to `documentation/` and are published with VitePress on GitHub Pages;
+    the market notes (landscape, target users, blog skeleton) move to the private repository
+    `n8n-on-aws-steering`
+  - new pages: getting started, shapes, architecture, CLI reference and operating
+  - `uv.lock` is committed and `make setup` uses `uv sync --extra dev`
+  - CI tests Python 3.12 and 3.13 and prints the coverage report
+  - `deploy-pypi.yml` publishes with Trusted Publishing on a CalVer tag (`vYYMMDD`)
+  - `CONTRIBUTING.md`, `SECURITY.md` and issue forms
+  - `minimal.yaml` and `backup-cross-region.yaml` pin `n8n.version`, so `plan` shows no `T14`
 - `destroy` and `cleanup` leave nothing behind (#16):
   - `destroy` stops with a hint on a protected database outside `environment: dev`
   - `cleanup` without `--yes` prints its question and fails without a terminal, instead of
@@ -71,7 +81,7 @@
     either flag it lists what it found and writes nothing
   - `F10` reports the dashboard cost when the account holds more than 3
   - the choice of a generated dashboard over metric search expressions is recorded in
-    `docs/research/05-cli-and-assistant.md`
+    `documentation/cli-design-workbook.md`
 
 - Cross-region backup copies, `backup.cross_region` (#12):
   - a `<name>-backup-copy` stack in the copy region with a KMS key and a backup vault, both

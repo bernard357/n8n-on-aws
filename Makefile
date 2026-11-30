@@ -8,6 +8,8 @@ help:
 	@echo "$$ make validate  - Validate every sample configuration"
 	@echo "$$ make schema    - Export the JSON Schema of the configuration file"
 	@echo "$$ make prices    - Refresh the price table from the AWS Price List API"
+	@echo "$$ make docs       - Build the documentation site with VitePress"
+	@echo "$$ make docs-serve - Serve the documentation site with hot reload"
 	@echo "$$ make build     - Build the wheel and sdist with uv"
 	@echo "$$ make rebase    - Rebase local commits onto main on the git remote"
 	@echo "$$ make push      - Rebase, then push"
@@ -17,7 +19,7 @@ help:
 .EXPORT_ALL_VARIABLES:
 
 PYTHON_PATHS := src/ tests/ scripts/
-MARKDOWN_FILES := README.md AGENTS.md CHANGES.md $(shell find docs -name '*.md')
+MARKDOWN_FILES := README.md AGENTS.md CHANGES.md CONTRIBUTING.md SECURITY.md $(shell find documentation -name '*.md' -not -path '*/node_modules/*')
 SAMPLES := $(wildcard fixtures/configuration/*.yaml)
 
 setup: check-prerequisites setup-python
@@ -29,7 +31,7 @@ check-prerequisites:
 
 setup-python:
 	uv venv --clear $(if $(PYTHON_VERSION),--python $(PYTHON_VERSION),)
-	uv pip install --python .venv/bin/python -e ".[dev]"
+	uv sync --extra dev
 
 lint: lint-python lint-markdown
 
@@ -57,6 +59,12 @@ validate:
 schema:
 	.venv/bin/n8n-on-aws schema -o schema/n8n-on-aws.v1.json
 
+docs:
+	npm ci
+	npm run build
+docs-serve:
+	npm install
+	npm run dev
 prices:
 	.venv/bin/python scripts/refresh_prices.py
 

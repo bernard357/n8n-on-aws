@@ -7,6 +7,7 @@ name: n8n-backup-copy
 aws:
   region: eu-west-1
 n8n:
+  version: "2.37.1"
   license:
     usage: {purpose: internal-business, accept_sustainable_use_license: true}
 backup:

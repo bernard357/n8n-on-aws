@@ -13,3 +13,5 @@ node_modules/
 .DS_Store
 *.egg-info/
 cdk.context.json
+documentation/.vitepress/dist
+documentation/.vitepress/cache

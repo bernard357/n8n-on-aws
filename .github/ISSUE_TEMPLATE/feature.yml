@@ -1,0 +1,31 @@
+name: Feature request
+description: Propose a new option, shape or command
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is this?
+      description: Context, problem and the change you want, with an example of the YAML or the command you would write.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter?
+      description: The benefit, in up to 3 sentences.
+  - type: textarea
+    id: how
+    attributes:
+      label: How to implement it?
+      description: The decisions to take, the options and your preferred one with the reason.
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+      description: Checklist of atomic items, each naming a file or a command.
+      value: |
+        - [ ] Documentation
+        - [ ] Tests
+        - [ ] Code
+        - [ ] `make lint` and `make test` pass

@@ -128,7 +128,7 @@ role's IAM policy on an `exchange/` prefix, so the AWS S3 node needs no static k
 
 Two first-class paths: **CloudFront** (`ingress.kind: cloudfront`, default for small teams, no fixed
 floor when its origin is the task itself) and **ALB** (`ingress.kind: alb`, default for AWS practitioners
-from `medium` up). Costs and origin choices are in [07-finops.md](07-finops.md).
+from `medium` up). Costs and origin choices are in [finops-workbook.md](finops-workbook.md).
 
 | Option | Notes |
 |---|---|
@@ -253,7 +253,7 @@ DB and EFS, and execution pruning (`EXECUTIONS_DATA_MAX_AGE`, `EXECUTIONS_DATA_P
 
 ## 3.4 License-gated features (self-hosted)
 
-Superseded by the fuller table and enforcement rules in [06-licensing.md](06-licensing.md), which also
+Superseded by the fuller table and enforcement rules in [licensing-workbook.md](licensing-workbook.md), which also
 covers the registered community edition and the community usage boundaries.
 
 | Feature | Community | Business | Enterprise |
@@ -272,7 +272,7 @@ Hard errors:
 2. `topology = single` ⇒ `queue.kind = none` (warn and ignore otherwise), `main.replicas = 1`.
 3. `topology = multi-main` ⇒ `license.edition = enterprise` and `main.replicas ≥ 2`. Enables ALB stickiness.
 4. `binary_data.mode = s3` or `execution_data.mode = s3` or `auth.mode = n8n-sso` ⇒ `license.edition ∈ {business, enterprise}`.
-5. `license.edition` paid ⇒ `license.activation_key` or `license.certificate` set (see 06-licensing.md).
+5. `license.edition` paid ⇒ `license.activation_key` or `license.certificate` set (see licensing-workbook.md).
 6. `database.kind = sqlite` or `binary_data.mode = filesystem` ⇒ `topology = single` and EFS is provisioned.
 7. `runtime.platform = eks` ⇒ `ingress.domain` set (the ALB hostname is not known at synth time).
 8. `auth.mode ∈ {alb-cognito, alb-oidc, cloudfront-cognito}` ⇒ HTTPS (domain + certificate).

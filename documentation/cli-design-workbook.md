@@ -38,10 +38,10 @@ decision tree, not the schema:
 2. **How big?** Shows the profile table with indicative cost and picks `nano` … `xlarge`.
 3. **Edition and usage.** community, registered community, business or enterprise. Community editions
    ask about usage boundaries and acceptance of the Sustainable Use License; Business asks for the
-   number of employees (questions in [06-licensing.md](06-licensing.md) §6.5). The edition then unlocks,
+   number of employees (questions in [licensing-workbook.md](licensing-workbook.md) §6.5). The edition then unlocks,
    hides or annotates later questions.
 3b. **Budget.** Monthly ceiling and alert emails, with the profile's indicative cost shown
-   ([07-finops.md](07-finops.md)). Non-production environments are offered office-hours schedules.
+   ([finops-workbook.md](finops-workbook.md)). Non-production environments are offered office-hours schedules.
 4. **Where should it run?** ECS (recommended) or EKS. For EKS: new cluster or existing (lists clusters
    with `eks:ListClusters`).
 5. **Network?** New VPC, or pick an existing one (lists VPCs and subnets with `ec2:Describe*`).

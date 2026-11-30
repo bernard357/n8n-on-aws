@@ -1,0 +1,30 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is this?
+      description: What happens, with the command, the configuration file (no secrets) and the output. Say which version you run (the release or the git commit).
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter?
+      description: What it blocks or costs you, in up to 3 sentences.
+  - type: textarea
+    id: how
+    attributes:
+      label: How to implement it?
+      description: Your idea of the cause or of the fix, if you have one. Options and trade-offs are welcome.
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+      description: Checklist of what proves it is fixed, for example a failing test, the fix, `make lint` and `make test`.
+      value: |
+        - [ ] A failing test reproduces it
+        - [ ] The fix
+        - [ ] `make lint` and `make test` pass

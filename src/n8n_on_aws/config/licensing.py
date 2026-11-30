@@ -2,8 +2,8 @@
 
 Sources (read 2026-11-18): the Sustainable Use License (LICENSE.md in n8n-io/n8n),
 the pricing page, the community-edition features page and the feature docs. See
-``docs/research/06-licensing.md``. This module is the single place to correct when
-n8n changes its terms.
+``documentation/licensing-workbook.md``. This module is the single place to correct
+when n8n changes its terms.
 """
 
 from __future__ import annotations

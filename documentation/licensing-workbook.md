@@ -5,7 +5,7 @@ Use License v1.0), [pricing](https://n8n.io/pricing/),
 [community edition features](https://docs.n8n.io/hosting/community-edition-features/),
 [manage your license](https://docs.n8n.io/deploy/host-n8n/configure-n8n/manage-your-license.md),
 [OEM integration](https://docs.n8n.io/deploy/host-n8n/deploy-as-an-oem-integration.md), and the feature
-pages listed in [03-deployment-options.md](03-deployment-options.md).
+pages listed in [deployment-options-workbook.md](deployment-options-workbook.md).
 
 This is not legal advice. The tool encodes n8n's published terms as validation rules so that users see
 them before deploying. The terms themselves stay between the user and n8n.

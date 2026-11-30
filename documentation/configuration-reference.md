@@ -64,7 +64,7 @@ n8n:
   version: str = stable                  # pin it, e.g. "2.37.1"; the runners image uses the same tag
   image: str = docker.n8n.io/n8nio/n8n
   timezone: str = UTC
-  license:                                     # see 06-licensing.md
+  license:                                     # see licensing-workbook.md
     edition: community | registered-community | business | enterprise = community
     activation_key: {secret: str, key: str?}   # → required unless community (or certificate)
     certificate: {secret: str, key: str?}      # offline licence (N8N_LICENSE_CERT), exclusive
@@ -154,7 +154,7 @@ ingress:
   certificate: {kind: create} | {kind: existing, arn: str}      # create needs hosted_zone
   idle_timeout_seconds: int = 300
   cloudfront:                                 # kind=cloudfront
-    origin: task | alb = task                 # task: no ALB, single main replica (07-finops.md)
+    origin: task | alb = task                 # task: no ALB, single main replica (finops-workbook.md)
     price_class: 100 | 200 | all = 100
     waf: {kind: none} | {kind: managed, rate_limit: int = 2000} | {kind: existing, arn: str}  # global scope
 
@@ -265,7 +265,7 @@ backup:
   retention_days: int = 35
   cross_region: str?
 
-finops:                                       # see 07-finops.md
+finops:                                       # see finops-workbook.md
   budget: {monthly_usd: float?, alert_emails: [email] = []}
   anomaly_detection: bool = false
   schedule: {kind: always-on | office-hours = always-on, timezone: str = UTC,

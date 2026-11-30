@@ -339,7 +339,8 @@ class DataStack(cdk.Stack):
             )
         ]
         # n8n delegates binary-data pruning to the bucket, but execution data must
-        # never be expired by a lifecycle rule (see docs/research/03).
+        # never be expired by a lifecycle rule
+        # (see documentation/deployment-options-workbook.md).
         if (
             d.binary_mode == "s3"
             and d.storage.execution_data == "database"

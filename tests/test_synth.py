@@ -111,9 +111,9 @@ def test_minimal_task_has_runner_sidecar_and_ca_init() -> None:
     names = [c["Name"] for c in defs["n8n-minimal-main"]]
     assert names == ["n8n", "rds-ca", "runners"]
     main = defs["n8n-minimal-main"][0]
-    assert main["Image"] == "docker.n8n.io/n8nio/n8n:stable"
+    assert main["Image"] == "docker.n8n.io/n8nio/n8n:2.37.1"
     runner = defs["n8n-minimal-main"][2]
-    assert runner["Image"] == "n8nio/runners:stable"
+    assert runner["Image"] == "n8nio/runners:2.37.1"
     secret_names = {s["Name"] for s in main["Secrets"]}
     assert {"N8N_ENCRYPTION_KEY", "DB_POSTGRESDB_PASSWORD"} <= secret_names
 

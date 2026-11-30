@@ -6,5 +6,6 @@
 apiVersion: n8n-on-aws/v1
 name: n8n-minimal
 n8n:
+  version: "2.37.1"
   license:
     usage: {purpose: internal-business, accept_sustainable_use_license: true}

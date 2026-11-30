@@ -58,7 +58,7 @@ def interview(ask: Prompter, lookups: Lookups, plain: bool = False) -> Draft:
     header = [
         "Written by `n8n-on-aws init`. Only the choices that differ from the",
         f"'{data.get('profile', 'small')}' profile are here; see",
-        "docs/research/04-configuration-grammar.md for every other key.",
+        "documentation/configuration-reference.md for every other key.",
         "  n8n-on-aws plan -f <this file> --cost",
     ]
     return _draft(data, flow.comments, header, plain)

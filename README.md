@@ -10,12 +10,18 @@ n8n-on-aws deploy -f fixtures/configuration/minimal.yaml --dry-run
 n8n-on-aws deploy -f fixtures/configuration/minimal.yaml
 ```
 
-> Status: the configuration model, the rule engine (topology, n8n licensing, FinOps) and
-> CDK synthesis on **ECS Fargate** work. `minimal.yaml` was deployed to a real account
-> (eu-west-3, n8n 2.48.5): n8n served its editor through CloudFront, connected to Aurora
-> over verified TLS, and registered its JavaScript and Python task runners. Then it was
-> destroyed. The other shapes are synthesized and asserted in tests, but not yet
-> deployed. See the [roadmap](#roadmap).
+> Status: pre-alpha. The configuration model, the rule engine (topology, n8n licensing,
+> FinOps) and CDK synthesis on **ECS Fargate**, ECS on EC2 and **EKS** work. About ten shapes
+> were smoke-tested on a real account (eu-west-3): `minimal`, the ALB and queue shapes with
+> Spot workers, the split topology behind a Cognito login wall, Cognito and WAF at the edge,
+> EKS Auto Mode with the official Helm chart, and cross-region backup copies. Multi-main is
+> synthesized and tested, not deployed, because it needs an n8n Enterprise licence. See the
+> [roadmap](#roadmap) and the [shapes](https://bernard357.github.io/n8n-on-aws/shapes).
+
+**Cost.** `nano` is about $4 and `minimal` about $72 a month. Always run `destroy` and
+`cleanup` after a test. `plan --cost` prints the estimate before you deploy.
+
+**Documentation:** <https://bernard357.github.io/n8n-on-aws/>
 
 ## Quick start (from source)
 
@@ -104,15 +110,14 @@ dashboard and Cost Explorer filtered on its tag. The deployments are found by th
 after adding or removing a deployment. It is one more dashboard: $3 a month beyond the
 first 3 in the account.
 
-## Research and design
+## Why this exists
 
-1. [Landscape and positioning](docs/research/01-landscape-and-positioning.md)
-2. [Target users](docs/research/02-target-users.md)
-3. [n8n deployment options mapped to AWS](docs/research/03-deployment-options.md)
-4. [Configuration grammar](docs/research/04-configuration-grammar.md)
-5. [CLI and assistant mode](docs/research/05-cli-and-assistant.md)
-6. [n8n editions and licence enforcement](docs/research/06-licensing.md)
-7. [FinOps posture](docs/research/07-finops.md)
+Each existing n8n-on-AWS project picks one shade: one Fargate task, one Terraform module, one
+Helm chart. This tool describes the deployment in one validated file instead, shows its cost
+before anything is created, and rejects combinations that n8n or its licence do not allow.
+The design notes (deployment options, configuration reference, CLI, licensing, FinOps,
+Application Signals) are on the [documentation site](https://bernard357.github.io/n8n-on-aws/)
+and in [documentation/](documentation).
 
 ## Choosing a runtime
 
@@ -166,6 +171,6 @@ The n8n version `2.37.1` in the samples is a placeholder for "a pinned release".
 | EKS with the official Helm chart (Auto Mode or managed nodes, KEDA, External Secrets, Pod Identity, ALB with Cognito or OIDC) | ✅ smoke-tested on a new Auto Mode cluster; CloudFront in front of EKS smoke-tested with the edge wall [#11](https://github.com/bernard357/n8n-on-aws/issues/11) |
 | Cross-region backup copies, smoke-tested through the nightly rule and a restore | ✅ [#12](https://github.com/bernard357/n8n-on-aws/issues/12) |
 | Overview dashboard across deployments (`overview` verb) | implemented, smoke test pending [#13](https://github.com/bernard357/n8n-on-aws/issues/13) |
-| CloudWatch Application Signals (spike) | planned [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
+| CloudWatch Application Signals (spike): measured, not worth a default, see the [design note](documentation/application-signals-workbook.md) | ✅ [#14](https://github.com/bernard357/n8n-on-aws/issues/14) |
 
 On EKS the load balancer is created by the AWS Load Balancer Controller after the Helm release; the stack waits for it by name, then points `ingress.domain` at it, or at CloudFront when it is in front.
